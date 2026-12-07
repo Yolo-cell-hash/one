@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:provider/provider.dart';
+
+import 'package:godrej_one_sdk/epadlock/padlock_controller.dart';
+import 'package:godrej_one_sdk/screens/epadlock/padlock_scan_screen.dart';
+import 'package:godrej_one_sdk/screens/epadlock/padlock_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/action_card.dart';
 import 'package:godrej_one_sdk/widgets/device_catalog_page.dart';
@@ -33,8 +38,20 @@ class _AddDevicePage extends StatelessWidget {
     );
   }
 
+  /// The E-Padlock: straight to its page once paired, else find one nearby.
+  void _openPadlock(BuildContext context) {
+    final paired = context.read<PadlockController>().lock != null;
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) =>
+            paired ? const PadlockScreen() : const PadlockScanScreen(),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final paired = context.watch<PadlockController>().lock != null;
     final media = MediaQuery.of(context);
     final w = media.size.width;
     // Same formulas HomeShell uses for its bar, so the scan buttons always
@@ -55,6 +72,12 @@ class _AddDevicePage extends StatelessWidget {
             buttonLabel: 'Add',
             onPressed: () => _openGodrejDevices(context),
           ),
+          const SizedBox(height: 16),
+          ActionCard(
+            title: 'Godrej E-Padlock',
+            buttonLabel: paired ? 'Open' : 'Add',
+            onPressed: () => _openPadlock(context),
+          ),
           const Spacer(),
           BrandPillButton(
             label: 'Scan QR',
@@ -63,8 +86,11 @@ class _AddDevicePage extends StatelessWidget {
           const SizedBox(height: 14),
           BrandPillButton(
             label: 'Scan Nearby',
-            onTap: () =>
-                showElegantToast(context, 'Nearby scanning coming soon'),
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(
+                builder: (_) => const PadlockScanScreen(),
+              ),
+            ),
           ),
           SizedBox(height: barHeight + media.padding.bottom + gap * 2.5),
         ],

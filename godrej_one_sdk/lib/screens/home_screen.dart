@@ -6,12 +6,15 @@ import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:provider/provider.dart';
 
+import 'package:godrej_one_sdk/epadlock/padlock_controller.dart';
 import 'package:godrej_one_sdk/models/home_device.dart';
 import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
+import 'package:godrej_one_sdk/screens/epadlock/padlock_screen.dart';
 import 'package:godrej_one_sdk/screens/property_screen.dart';
 import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
+import 'package:godrej_one_sdk/widgets/app_dialogs.dart';
 import 'package:godrej_one_sdk/widgets/profile_widgets.dart';
 import 'package:godrej_one_sdk/widgets/user_circle_avatar_onboarding.dart';
 
@@ -135,9 +138,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _hide(HomeDevice device) async {
-    final hide = await _showHomeDialog<bool>(
+    final hide = await showAppDialog<bool>(
       context,
-      _ConfirmCard(
+      ConfirmCard(
         icon: Icons.visibility_off_outlined,
         title: 'Hide ${device.name}?',
         message: device.page != null
@@ -153,9 +156,15 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _rename(HomeDevice device) async {
-    final name = await _showHomeDialog<String>(
+    final name = await showAppDialog<String>(
       context,
-      _RenameCard(name: device.name),
+      TextInputCard(
+        title: 'Edit Device',
+        label: 'Device name',
+        initial: device.name,
+        confirmLabel: 'Save',
+        emptyError: 'Enter a name for the device',
+      ),
     );
     if (name == null || name == device.name || !mounted) return;
     context.read<ProfileStore>().renameDevice(device.id, name);
@@ -163,9 +172,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _remove(HomeDevice device) async {
-    final remove = await _showHomeDialog<bool>(
+    final remove = await showAppDialog<bool>(
       context,
-      _ConfirmCard(
+      ConfirmCard(
         icon: Icons.warning_rounded,
         title: 'Remove ${device.name}?',
         message:
@@ -462,6 +471,8 @@ class _DeviceGrid extends StatelessWidget {
           onTap: () => onTap(device),
           onLongPress: onLongPress,
         ),
+      if (context.watch<PadlockController>().lock != null)
+        const _PadlockCard(key: ValueKey('epadlock')),
       _AddCard(
         title: 'Add Devices',
         icon: Icons.workspaces_filled,
@@ -698,6 +709,82 @@ class DeviceCardContent extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// The paired E-Padlock, which opens its own page. Its dot is yellow while
+/// the lock has no admin fingerprint, as any finger then opens it.
+class _PadlockCard extends StatelessWidget {
+  const _PadlockCard({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final padlock = context.watch<PadlockController>();
+    final lock = padlock.lock!;
+    final health = padlock.adminEnrolled
+        ? DeviceHealth.ok
+        : DeviceHealth.warning;
+    return Semantics(
+      button: true,
+      label: '${lock.name}, E-Padlock',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () => Navigator.of(
+          context,
+        ).push(MaterialPageRoute<void>(builder: (_) => const PadlockScreen())),
+        child: _Tile(
+          child: Stack(
+            children: [
+              Positioned(
+                right: 14,
+                top: 0,
+                bottom: 0,
+                child: Icon(
+                  padlock.shackle == ShackleState.unlocked
+                      ? Icons.lock_open_rounded
+                      : Icons.lock_rounded,
+                  color: _brand.withValues(alpha: 0.85),
+                  size: 54,
+                ),
+              ),
+              Positioned(
+                left: 14,
+                top: 16,
+                right: 74,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      lock.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _text.copyWith(fontSize: 15.5),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      'E-Padlock',
+                      style: _text.copyWith(fontSize: 11, height: 1.2),
+                    ),
+                  ],
+                ),
+              ),
+              Positioned(
+                left: 14,
+                bottom: 20,
+                child: Container(
+                  width: 10,
+                  height: 10,
+                  decoration: BoxDecoration(
+                    color: _healthColor(health),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
@@ -988,216 +1075,6 @@ class _MenuItem extends StatelessWidget {
                 ),
               ),
             ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-// ------------------------------------------------------------------ dialogs
-
-/// Shows [card] centred over a softly blurred Home; resolves to what the
-/// card pops.
-Future<T?> _showHomeDialog<T>(BuildContext context, Widget card) {
-  return showGeneralDialog<T>(
-    context: context,
-    useRootNavigator: true,
-    barrierDismissible: true,
-    barrierLabel: 'Close',
-    barrierColor: Colors.black.withValues(alpha: 0.18),
-    transitionDuration: const Duration(milliseconds: 220),
-    pageBuilder: (_, _, _) => BackdropFilter(
-      filter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-      child: SafeArea(
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: card,
-          ),
-        ),
-      ),
-    ),
-    transitionBuilder: (_, animation, _, child) {
-      final curved = CurvedAnimation(
-        parent: animation,
-        curve: Curves.easeOutCubic,
-      );
-      return FadeTransition(
-        opacity: curved,
-        child: ScaleTransition(
-          scale: Tween(begin: 0.95, end: 1.0).animate(curved),
-          child: child,
-        ),
-      );
-    },
-  );
-}
-
-/// The two buttons at a dialog's foot: Cancel, then [confirmLabel].
-class _DialogButtons extends StatelessWidget {
-  const _DialogButtons({
-    required this.confirmLabel,
-    required this.onConfirm,
-    this.destructive = false,
-  });
-
-  final String confirmLabel;
-  final VoidCallback onConfirm;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = destructive ? _removeRed : _brand;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      spacing: 18,
-      children: [
-        OutlinedButton(
-          onPressed: () => Navigator.of(context).pop(),
-          style: OutlinedButton.styleFrom(
-            foregroundColor: _brand,
-            side: const BorderSide(color: _brand),
-            shape: const StadiumBorder(),
-            minimumSize: const Size(110, 40),
-          ),
-          child: Text('Cancel', style: _text.copyWith(fontSize: 15)),
-        ),
-        FilledButton(
-          onPressed: onConfirm,
-          style: FilledButton.styleFrom(
-            backgroundColor: accent,
-            foregroundColor: Colors.white,
-            shape: const StadiumBorder(),
-            minimumSize: const Size(110, 40),
-          ),
-          child: Text(
-            confirmLabel,
-            style: _text.copyWith(fontSize: 15, color: Colors.white),
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-/// A confirmation: soft (brand) for reversible actions, or [destructive]
-/// (red) for ones that can't be undone. Pops `true` to go ahead.
-class _ConfirmCard extends StatelessWidget {
-  const _ConfirmCard({
-    required this.icon,
-    required this.title,
-    required this.message,
-    required this.confirmLabel,
-    this.destructive = false,
-  });
-
-  final IconData icon;
-  final String title;
-  final String message;
-  final String confirmLabel;
-  final bool destructive;
-
-  @override
-  Widget build(BuildContext context) {
-    final accent = destructive ? _removeRed : _brand;
-    return SoftCard(
-      radius: 30,
-      color: const Color(0xFFF7F7F7),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 46,
-              height: 46,
-              decoration: BoxDecoration(
-                color: accent.withValues(alpha: destructive ? 0.12 : 0.08),
-                shape: BoxShape.circle,
-              ),
-              child: Icon(icon, color: accent, size: 24),
-            ),
-            const SizedBox(height: 12),
-            Text(
-              title,
-              textAlign: TextAlign.center,
-              style: _text.copyWith(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                color: destructive ? _removeRed : _brand,
-              ),
-            ),
-            const SizedBox(height: 10),
-            Text(
-              message,
-              textAlign: TextAlign.center,
-              style: _text.copyWith(fontSize: 13.5, height: 1.5),
-            ),
-            const SizedBox(height: 20),
-            _DialogButtons(
-              confirmLabel: confirmLabel,
-              destructive: destructive,
-              onConfirm: () => Navigator.of(context).pop(true),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Rename a device. Pops the new name, or null.
-class _RenameCard extends StatefulWidget {
-  const _RenameCard({required this.name});
-
-  final String name;
-
-  @override
-  State<_RenameCard> createState() => _RenameCardState();
-}
-
-class _RenameCardState extends State<_RenameCard> {
-  late final _controller = TextEditingController(text: widget.name);
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _save() {
-    final name = _controller.text.trim();
-    if (name.isEmpty) {
-      showElegantToast(context, 'Enter a name for the device');
-      return;
-    }
-    Navigator.of(context).pop(name);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return SoftCard(
-      radius: 30,
-      color: const Color(0xFFF7F7F7),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(22, 24, 22, 20),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Text(
-              'Edit Device',
-              style: _text.copyWith(fontSize: 18, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 20),
-            OutlinedField(
-              label: 'Device name',
-              controller: _controller,
-              textCapitalization: TextCapitalization.words,
-              textInputAction: TextInputAction.done,
-            ),
-            const SizedBox(height: 20),
-            _DialogButtons(confirmLabel: 'Save', onConfirm: _save),
           ],
         ),
       ),

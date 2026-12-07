@@ -6,7 +6,8 @@ plugins {
 
 android {
     namespace = "com.gnb.godrej_one"
-    compileSdk = flutter.compileSdkVersion
+    // API 37: flutter_reactive_ble and permission_handler require it.
+    compileSdk = 37
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
