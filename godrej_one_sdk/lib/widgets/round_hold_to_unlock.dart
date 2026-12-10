@@ -2,16 +2,19 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
+
+import 'package:godrej_one_sdk/service/lock_haptics.dart';
 
 const _brand = Color(0xFF810055);
 const _green = Color(0xFF8DFC63);
 
 const _holdDuration = Duration(milliseconds: 1200);
 
-/// A device page's round unlock button: press and hold while the green ring
-/// closes round it. Let go early and it resets. Once unlocked it counts down
-/// and locks again by itself after [relockAfter], as the lock does.
+/// A device page's round unlock button, which breathes soft waves while it
+/// waits. Press and hold: the button sinks a little, the green ring sweeps
+/// round it and the phone ticks harder and faster; let go early and it
+/// rewinds. When the ring closes it knocks twice, ripples and springs open.
+/// After [relockAfter] it snaps locked again with a click.
 class RoundHoldToUnlock extends StatefulWidget {
   const RoundHoldToUnlock({
     super.key,
@@ -40,16 +43,16 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
     duration: _holdDuration,
   )..addStatusListener(_onHoldStatus);
 
-  /// Runs down from 1 while unlocked: the ring empties as relocking nears.
-  late final AnimationController _countdown = AnimationController(
+  /// The waves breathing out from the rim.
+  late final AnimationController _idle = AnimationController(
     vsync: this,
-    duration: widget.relockAfter,
-  )..addStatusListener(_onCountdownStatus);
+    duration: const Duration(milliseconds: 2600),
+  )..repeat();
 
-  late final AnimationController _press = AnimationController(
+  /// The ripple when it unlocks or locks.
+  late final AnimationController _burst = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 120),
-    reverseDuration: const Duration(milliseconds: 220),
+    duration: const Duration(milliseconds: 800),
   );
 
   bool _unlocked = false;
@@ -59,53 +62,67 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
   @override
   void dispose() {
     _ticker?.cancel();
+    if (_hold.isAnimating) LockHaptics.stop();
     _hold.dispose();
-    _countdown.dispose();
-    _press.dispose();
+    _idle.dispose();
+    _burst.dispose();
     super.dispose();
   }
 
-  void _start() {
+  void _down(PointerDownEvent _) {
     if (_unlocked) return;
-    HapticFeedback.selectionClick();
-    _press.forward();
+    // Ticks ramp up over whatever is left of the hold.
+    LockHaptics.holdProgress(_hold.duration! * (1 - _hold.value));
     _hold.forward();
   }
 
-  void _cancel() {
-    _press.reverse();
-    if (_unlocked) return;
-    _hold.animateBack(0, duration: const Duration(milliseconds: 250));
+  void _rewind() {
+    if (_unlocked) {
+      // The finger that unlocked it lifts: the button rises again, and the
+      // waves come back while it stays open.
+      _hold.animateBack(0, duration: const Duration(milliseconds: 400));
+      return;
+    }
+    LockHaptics.stop();
+    _hold.animateBack(
+      0,
+      duration: const Duration(milliseconds: 280),
+      curve: Curves.easeOut,
+    );
   }
 
   void _onHoldStatus(AnimationStatus status) {
     if (status != AnimationStatus.completed || _unlocked) return;
-    HapticFeedback.heavyImpact();
-    _press.reverse();
+    LockHaptics.unlocked();
     setState(() {
       _unlocked = true;
       _secondsLeft = widget.relockAfter.inSeconds;
     });
+    _burst.forward(from: 0);
     widget.onUnlocked?.call();
-    _countdown.reverse(from: 1);
-    _ticker = Timer.periodic(const Duration(seconds: 1), (timer) {
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
       if (!mounted) return;
-      setState(() => _secondsLeft = math.max(0, _secondsLeft - 1));
+      if (_secondsLeft <= 1) {
+        _lock();
+      } else {
+        setState(() => _secondsLeft--);
+      }
     });
   }
 
-  void _onCountdownStatus(AnimationStatus status) {
-    if (status != AnimationStatus.dismissed || !_unlocked) return;
+  /// Snaps shut at once: the ring clears, a click and a ripple.
+  void _lock() {
     _ticker?.cancel();
-    HapticFeedback.mediumImpact();
+    LockHaptics.locked();
     setState(() => _unlocked = false);
     _hold.value = 0;
+    _burst.forward(from: 0);
     widget.onLocked?.call();
   }
 
   @override
   Widget build(BuildContext context) {
-    final size = widget.size;
+    final s = widget.size;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -116,71 +133,47 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
               : 'Press and hold to unlock the ${widget.target}',
           child: Listener(
             behavior: HitTestBehavior.opaque,
-            onPointerDown: (_) => _start(),
-            onPointerUp: (_) => _cancel(),
-            onPointerCancel: (_) => _cancel(),
-            child: AnimatedBuilder(
-              animation: Listenable.merge([_hold, _countdown, _press]),
-              builder: (context, _) {
-                final ring = _unlocked ? _countdown.value : _hold.value;
-                return Transform.scale(
-                  scale: 1 - 0.04 * _press.value,
-                  child: SizedBox.square(
-                    dimension: size,
-                    child: CustomPaint(
-                      painter: _RingPainter(
-                        progress: ring,
-                        glow: _unlocked ? 1 : 0,
-                      ),
-                      child: Padding(
-                        padding: EdgeInsets.all(size * 0.075),
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            gradient: const RadialGradient(
-                              center: Alignment(-0.3, -0.4),
-                              radius: 1.1,
-                              colors: [Color(0xFFFDFDFD), Color(0xFFEDEBEC)],
-                            ),
-                            border: Border.all(
-                              color: Colors.white.withValues(alpha: 0.9),
-                              width: 1.5,
-                            ),
-                            boxShadow: [
-                              BoxShadow(
-                                color: Colors.black.withValues(alpha: 0.16),
-                                blurRadius: 18,
-                                offset: const Offset(0, 6),
-                              ),
-                            ],
-                          ),
-                          child: Center(
-                            child: AnimatedSwitcher(
-                              duration: const Duration(milliseconds: 250),
-                              transitionBuilder: (child, animation) =>
-                                  ScaleTransition(
-                                    scale: animation,
-                                    child: FadeTransition(
-                                      opacity: animation,
-                                      child: child,
-                                    ),
-                                  ),
-                              child: Icon(
-                                _unlocked
-                                    ? Icons.lock_open_rounded
-                                    : Icons.lock_rounded,
-                                key: ValueKey(_unlocked),
-                                color: _brand,
-                                size: size * 0.27,
-                              ),
-                            ),
-                          ),
+            onPointerDown: _down,
+            onPointerUp: (_) => _rewind(),
+            onPointerCancel: (_) => _rewind(),
+            child: SizedBox.square(
+              dimension: s,
+              child: AnimatedBuilder(
+                animation: Listenable.merge([_hold, _idle, _burst]),
+                builder: (context, _) {
+                  final hold = Curves.easeOut.transform(_hold.value);
+                  return Stack(
+                    alignment: Alignment.center,
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Two soft waves breathing out from the rim; they
+                      // settle while the button is held.
+                      for (final offset in const [0.0, 0.5])
+                        _Wave(
+                          size: s,
+                          t: (_idle.value + offset) % 1,
+                          strength: (_unlocked ? 0.45 : 0.32) * (1 - hold),
+                        ),
+                      if (_burst.isAnimating)
+                        _Wave(
+                          size: s,
+                          t: Curves.easeOut.transform(_burst.value),
+                          strength: 0.8,
+                          reach: 0.6,
+                          stroke: 3,
+                        ),
+                      Transform.scale(
+                        scale: 1 - 0.05 * hold,
+                        child: _Face(
+                          size: s,
+                          progress: _unlocked ? 1 : hold,
+                          unlocked: _unlocked,
                         ),
                       ),
-                    ),
-                  ),
-                );
-              },
+                    ],
+                  );
+                },
+              ),
             ),
           ),
         ),
@@ -207,13 +200,115 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
   }
 }
 
+/// The button: a frosted disc with a faint rim, the green ring over
+/// [progress] of it, and the padlock, which springs open.
+class _Face extends StatelessWidget {
+  const _Face({
+    required this.size,
+    required this.progress,
+    required this.unlocked,
+  });
+
+  final double size;
+  final double progress;
+  final bool unlocked;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox.square(
+      dimension: size,
+      child: CustomPaint(
+        painter: _RingPainter(progress: progress, glow: unlocked),
+        child: Padding(
+          padding: EdgeInsets.all(size * 0.075),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              gradient: const RadialGradient(
+                center: Alignment(-0.3, -0.4),
+                radius: 1.1,
+                colors: [Color(0xFFFDFDFD), Color(0xFFEDEBEC)],
+              ),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.9),
+                width: 1.5,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.16),
+                  blurRadius: 18,
+                  offset: const Offset(0, 6),
+                ),
+              ],
+            ),
+            child: Center(
+              child: AnimatedSwitcher(
+                duration: const Duration(milliseconds: 420),
+                switchInCurve: Curves.easeOutBack,
+                transitionBuilder: (child, animation) => RotationTransition(
+                  turns: Tween(begin: -0.12, end: 0.0).animate(animation),
+                  child: ScaleTransition(scale: animation, child: child),
+                ),
+                child: Icon(
+                  unlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                  key: ValueKey(unlocked),
+                  color: _brand,
+                  size: size * 0.27,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A ring growing out from the button and fading as [t] runs to 1.
+class _Wave extends StatelessWidget {
+  const _Wave({
+    required this.size,
+    required this.t,
+    required this.strength,
+    this.reach = 0.32,
+    this.stroke = 2,
+  });
+
+  final double size;
+  final double t;
+  final double strength;
+  final double reach;
+  final double stroke;
+
+  @override
+  Widget build(BuildContext context) {
+    if (strength <= 0) return const SizedBox.shrink();
+    return IgnorePointer(
+      child: Transform.scale(
+        scale: 1 + reach * t,
+        child: Container(
+          width: size,
+          height: size,
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(
+              color: _green.withValues(alpha: strength * (1 - t)),
+              width: stroke,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// A faint white track with the green ring drawn over [progress] of it,
-/// clockwise from the top, and a soft green glow as it fills.
+/// clockwise from the top; with [glow], a soft green halo.
 class _RingPainter extends CustomPainter {
   const _RingPainter({required this.progress, required this.glow});
 
   final double progress;
-  final double glow;
+  final bool glow;
 
   static const _stroke = 5.0;
 
@@ -225,13 +320,13 @@ class _RingPainter extends CustomPainter {
       ..strokeWidth = _stroke;
 
     canvas.drawOval(rect, paint..color = Colors.white.withValues(alpha: 0.55));
-    if (glow > 0) {
+    if (glow) {
       canvas.drawOval(
         rect,
         Paint()
           ..style = PaintingStyle.stroke
           ..strokeWidth = _stroke + 6
-          ..color = _green.withValues(alpha: 0.35 * glow)
+          ..color = _green.withValues(alpha: 0.35)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
       );
     }
