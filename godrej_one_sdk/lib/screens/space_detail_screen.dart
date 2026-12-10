@@ -57,7 +57,9 @@ class SpaceDetailScreen extends StatefulWidget {
   }) {
     final space = demoSpaces.where((s) => s.id == spaceId).firstOrNull;
     if (space == null) return null;
-    final device = space.devices.where((d) => d.name == deviceName).firstOrNull;
+    final device = space.devices
+        .where((d) => d.name == deviceName && !d.comingSoon)
+        .firstOrNull;
     return SpaceDetailScreen(space: space, initialDevice: device);
   }
 
@@ -111,10 +113,17 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
         child: Stack(
           fit: StackFit.expand,
           children: [
-            Image.asset(
-              space.image,
-              package: 'godrej_one_sdk',
-              fit: BoxFit.cover,
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 280),
+              child: Image.asset(
+                device?.backdrop ?? space.image,
+                key: ValueKey(device?.backdrop ?? space.image),
+                package: 'godrej_one_sdk',
+                fit: BoxFit.cover,
+                width: double.infinity,
+                height: double.infinity,
+                gaplessPlayback: true,
+              ),
             ),
             // Soft scrims so the white header and room name stay legible on
             // bright photos.
@@ -264,10 +273,17 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
                                           height: cardHeight,
                                           width: cardHeight * 1.26,
                                           isOn: _isOn,
-                                          onTap: () => setState(
-                                            () =>
-                                                _device = space.devices[i - 1],
-                                          ),
+                                          onTap: () {
+                                            final tapped = space.devices[i - 1];
+                                            if (tapped.comingSoon) {
+                                              showElegantToast(
+                                                context,
+                                                '${tapped.name} coming soon',
+                                              );
+                                              return;
+                                            }
+                                            setState(() => _device = tapped);
+                                          },
                                         ),
                                 ),
                               ),

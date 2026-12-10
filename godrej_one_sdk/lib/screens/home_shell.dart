@@ -24,10 +24,7 @@ import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 /// {id, icon, tooltip} in the app; nothing here can drift out of sync with
 /// it.
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, this.openVdbOnStart = false});
-
-  /// Opens the Video Door Bell over the Home tab on arrival.
-  final bool openVdbOnStart;
+  const HomeShell({super.key});
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -40,10 +37,7 @@ class _HomeShellState extends State<HomeShell> {
   void initState() {
     super.initState();
     _tabs = [
-      TabNavigator(
-        tabId: 'home',
-        root: HomeScreen(openVdbOnStart: widget.openVdbOnStart),
-      ),
+      const TabNavigator(tabId: 'home', root: HomeScreen()),
       const ActivityTrailsScreen(),
       const AddDevicesScreen(),
       const MySpacesScreen(),

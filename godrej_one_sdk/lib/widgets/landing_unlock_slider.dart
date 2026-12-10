@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
+import 'package:flutter/gestures.dart' show VelocityTracker;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:vibration/vibration.dart';
@@ -22,8 +23,13 @@ const _labelGap = 15.0;
 const _ringBoxSize = _knobSize + 2 * _knobInsetY;
 const _ringStroke = 3.0;
 
-const _holdDuration = Duration(milliseconds: 1200);
+/// The short hold that arms the knob; after it the knob follows the finger.
+const _armDelay = Duration(milliseconds: 250);
 const _unlockThreshold = 0.85;
+
+/// A flick at least this fast (px/s), past [_flickFrom], also unlocks.
+const _flickSpeed = 600.0;
+const _flickFrom = 0.3;
 const _unlockedHold = Duration(milliseconds: 2500);
 
 const _titleStyle = TextStyle(
@@ -170,12 +176,19 @@ class _DoorLock extends StatefulWidget {
 }
 
 class _DoorLockState extends State<_DoorLock> with TickerProviderStateMixin {
-  late final AnimationController _hold =
-      AnimationController(vsync: this, duration: _holdDuration)
-        ..addStatusListener(_onHoldStatus)
-        ..addListener(_follow);
+  /// The short hold: fills the knob's ring, and the border up to the knob.
+  late final AnimationController _hold = AnimationController(
+    vsync: this,
+    duration: _armDelay,
+  )..addStatusListener(_onHoldStatus);
 
   late final AnimationController _slide = AnimationController(vsync: this);
+
+  /// Closes the border the rest of the way round once it unlocks.
+  late final AnimationController _close = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 220),
+  );
 
   late final AnimationController _ringFade = AnimationController(
     vsync: this,
@@ -186,44 +199,22 @@ class _DoorLockState extends State<_DoorLock> with TickerProviderStateMixin {
   _Phase _phase = _Phase.idle;
   int? _pointer;
   Timer? _timer;
+  VelocityTracker? _velocity;
 
-  /// Where the finger has dragged the knob to, 0 to 1. The knob follows it
-  /// only as far as the green border has got: it can't overtake the green.
+  /// Where the finger has dragged the knob to, 0 to 1. While the hold is
+  /// still arming the knob waits; then it jumps there and follows freely.
   double _wanted = 0;
   double _trackWidth = 0;
 
   static double _travelFor(double trackWidth) =>
       trackWidth - 2 * _knobInsetX - _knobSize;
 
-  /// How far the knob may slide while the hold is [progress] of the way:
-  /// until its centre meets the green border's leading edge.
-  double _reachFor(double progress) {
-    final travel = _travelFor(_trackWidth);
-    if (travel <= 0) return 0;
-    final front = _TrackProgressPainter.frontX(
-      Size(_trackWidth, _trackHeight),
-      progress,
-    );
-    const restingCentre = _knobInsetX + _knobSize / 2;
-    return ((front - restingCentre) / travel).clamp(0.0, 1.0);
-  }
-
-  /// Moves the knob to where the finger wants it, as far as the green
-  /// allows, and unlocks once it reaches the end.
-  void _follow() {
-    if (_phase != _Phase.charging && _phase != _Phase.armed) return;
-    _slide.value = math.min(_wanted, _reachFor(_hold.value));
-    if (_slide.value >= 1) {
-      _pointer = null;
-      _unlock();
-    }
-  }
-
   @override
   void dispose() {
     _timer?.cancel();
     _hold.dispose();
     _slide.dispose();
+    _close.dispose();
     _ringFade.dispose();
     super.dispose();
   }
@@ -233,36 +224,58 @@ class _DoorLockState extends State<_DoorLock> with TickerProviderStateMixin {
     if (_phase != _Phase.idle && _phase != _Phase.failed) return;
     _pointer = event.pointer;
     _wanted = 0;
+    _velocity = VelocityTracker.withKind(event.kind)
+      ..addPosition(event.timeStamp, event.position);
     _timer?.cancel();
+    _close.value = 0;
+    _slide.value = 0;
     setState(() => _phase = _Phase.charging);
     _ringFade.forward();
     _hold.forward(from: 0);
   }
 
+  /// Armed: the knob catches up with the finger and follows it from here.
   void _onHoldStatus(AnimationStatus status) {
     if (status != AnimationStatus.completed || _phase != _Phase.charging) {
       return;
     }
     setState(() => _phase = _Phase.armed);
     HapticFeedback.mediumImpact();
+    if (_wanted >= 1) {
+      _pointer = null;
+      _unlock();
+      return;
+    }
+    _slide.animateTo(
+      _wanted,
+      duration: const Duration(milliseconds: 120),
+      curve: Curves.easeOut,
+    );
   }
 
   void _onPointerMove(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
     if (_phase != _Phase.charging && _phase != _Phase.armed) return;
+    _velocity?.addPosition(event.timeStamp, event.position);
     final travel = _travelFor(_trackWidth);
     if (travel <= 0) return;
-    // Tracks the finger; a knob held back by the green catches up with it
-    // as the green moves on.
     _wanted = (_wanted + event.localDelta.dx / travel).clamp(0.0, 1.0);
-    _follow();
+    if (_phase != _Phase.armed) return;
+    _slide.value = _wanted;
+    if (_wanted >= 1) {
+      _pointer = null;
+      _unlock();
+    }
   }
 
   void _onPointerEnd(PointerEvent event) {
     if (event.pointer != _pointer) return;
     _pointer = null;
-    if ((_phase == _Phase.charging || _phase == _Phase.armed) &&
-        _slide.value >= _unlockThreshold) {
+    final speed = _velocity?.getVelocity().pixelsPerSecond.dx ?? 0;
+    _velocity = null;
+    if (_phase == _Phase.armed &&
+        (_slide.value >= _unlockThreshold ||
+            (speed >= _flickSpeed && _slide.value >= _flickFrom))) {
       _unlock();
     } else if (_phase == _Phase.charging || _phase == _Phase.armed) {
       _fail();
@@ -289,13 +302,13 @@ class _DoorLockState extends State<_DoorLock> with TickerProviderStateMixin {
 
   void _unlock() {
     if (_phase == _Phase.unlocked) return;
-    // The border closes the rest of the way, as a full hold would have.
-    _hold.animateTo(1, duration: const Duration(milliseconds: 200));
     setState(() => _phase = _Phase.unlocked);
+    _hold.value = 1;
+    _close.forward(from: 0);
     _slide
         .animateTo(
           1,
-          duration: const Duration(milliseconds: 200),
+          duration: const Duration(milliseconds: 180),
           curve: Curves.easeOut,
         )
         .whenComplete(() {
@@ -316,8 +329,20 @@ class _DoorLockState extends State<_DoorLock> with TickerProviderStateMixin {
         )
         .whenComplete(() {
           _hold.value = 0;
+          _close.value = 0;
           setState(() => _phase = _Phase.idle);
         });
+  }
+
+  /// How far round the border the green reaches: up to the knob, filling
+  /// in with the hold, then all the way once it unlocks.
+  double _borderProgress(double knobCentre) {
+    final atKnob = _TrackProgressPainter.progressAt(
+      Size(_trackWidth, _trackHeight),
+      knobCentre,
+    );
+    final held = atKnob * Curves.easeOut.transform(_hold.value);
+    return held + (1 - held) * Curves.easeOut.transform(_close.value);
   }
 
   @override
@@ -327,7 +352,7 @@ class _DoorLockState extends State<_DoorLock> with TickerProviderStateMixin {
         _trackWidth = constraints.maxWidth;
         final travel = _travelFor(constraints.maxWidth);
         return AnimatedBuilder(
-          animation: Listenable.merge([_hold, _slide, _ringFade]),
+          animation: Listenable.merge([_hold, _slide, _close, _ringFade]),
           builder: (context, _) {
             final knobLeft = _knobInsetX + travel * _slide.value;
             final unlocked = _phase == _Phase.unlocked;
@@ -363,7 +388,7 @@ class _DoorLockState extends State<_DoorLock> with TickerProviderStateMixin {
                   child: IgnorePointer(
                     child: CustomPaint(
                       painter: _TrackProgressPainter(
-                        progress: _hold.value,
+                        progress: _borderProgress(knobLeft + _knobSize / 2),
                         color: _phase == _Phase.failed
                             ? _failedRed
                             : _armedGreen,
@@ -573,21 +598,28 @@ class _TrackProgressPainter extends CustomPainter {
 
   static const _stroke = 3.0;
 
-  /// The x of the green border's leading edge on a track of [size] when
-  /// the hold is [progress] of the way: the same path [paint] draws.
-  static double frontX(Size size, double progress) {
+  /// How far along the border, 0 to 1, the green must reach for its
+  /// leading edge to be at [x] on a track of [size]: the same path [paint]
+  /// draws.
+  static double progressAt(Size size, double x) {
     final rect = (Offset.zero & size).deflate(_stroke / 2);
     final r = rect.height / 2;
+    if (r <= 0) return 0;
     final corner = math.pi * r / 2;
     final straight = math.max(0.0, rect.width - 2 * r);
-    final along = (2 * corner + straight) * progress.clamp(0.0, 1.0);
-    if (along <= corner) {
-      return rect.left + r - r * math.cos(along / r);
+    final total = 2 * corner + straight;
+    final double along;
+    if (x <= rect.left + r) {
+      along = r * math.acos(((rect.left + r - x) / r).clamp(-1.0, 1.0));
+    } else if (x <= rect.right - r) {
+      along = corner + (x - rect.left - r);
+    } else {
+      along =
+          corner +
+          straight +
+          r * math.asin(((x - rect.right + r) / r).clamp(0.0, 1.0));
     }
-    if (along <= corner + straight) {
-      return rect.left + r + (along - corner);
-    }
-    return rect.right - r + r * math.sin((along - corner - straight) / r);
+    return (along / total).clamp(0.0, 1.0);
   }
 
   @override

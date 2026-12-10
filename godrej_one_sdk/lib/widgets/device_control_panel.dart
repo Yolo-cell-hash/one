@@ -5,6 +5,7 @@ import 'package:godrej_one_sdk/models/trail_device.dart';
 import 'package:godrej_one_sdk/screens/device_activity_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
+import 'package:godrej_one_sdk/widgets/locker_hold_to_unlock.dart';
 import 'package:godrej_one_sdk/widgets/round_hold_to_unlock.dart';
 
 const _brand = Color(0xFF810055);
@@ -41,6 +42,7 @@ class DeviceControlPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shortcuts = _shortcuts(context);
+    if (device.lockerStyle) return _lockerLayout(context);
     if (device.kind == DeviceKind.lock) return _lockLayout(context, shortcuts);
 
     return Column(
@@ -90,6 +92,57 @@ class DeviceControlPanel extends StatelessWidget {
               Expanded(
                 child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox(),
               ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  /// A locker's page, as on the OTP Locker: the hold-to-unlock button that
+  /// stays open until tapped, over four glass shortcuts.
+  Widget _lockerLayout(BuildContext context) {
+    const battery = 76;
+    void soon(String what) => showElegantToast(context, '$what coming soon');
+    final tiles = [
+      _ShortcutTile(
+        title: 'Generate OTP',
+        onTap: () => soon('OTP generation'),
+        child: const Icon(Icons.pin_rounded, color: _brand, size: 26),
+      ),
+      _ShortcutTile(
+        title: 'Battery : $battery%',
+        onTap: () =>
+            showElegantToast(context, '${device.name} battery is at $battery%'),
+        child: const _BatteryGlyph(level: battery / 100),
+      ),
+      _ShortcutTile(
+        title: 'Manage User',
+        onTap: () => soon('User management'),
+        child: _AvatarStack(count: device.userCount),
+      ),
+      _ShortcutTile(
+        title: 'Activity Trail',
+        onTap: () => soon('${device.name} activity'),
+        child: const Icon(Icons.access_time_filled, color: _brand, size: 24),
+      ),
+    ];
+    final w = MediaQuery.sizeOf(context).width;
+    return Column(
+      children: [
+        Expanded(
+          child: Align(
+            alignment: const Alignment(0, 0.55),
+            child: LockerHoldToUnlock(size: (w * 0.31).clamp(116.0, 140.0)),
+          ),
+        ),
+        for (var i = 0; i < tiles.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: _gap),
+          Row(
+            spacing: _gap,
+            children: [
+              Expanded(child: tiles[i]),
+              Expanded(child: tiles[i + 1]),
             ],
           ),
         ],
@@ -294,6 +347,58 @@ class _ShortcutTile extends StatelessWidget {
           Text(title, style: _labelStyle),
           child,
         ],
+      ),
+    );
+  }
+}
+
+/// An upright battery that fills to [level] when it first appears.
+class _BatteryGlyph extends StatelessWidget {
+  const _BatteryGlyph({required this.level});
+
+  final double level;
+
+  @override
+  Widget build(BuildContext context) {
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: level),
+      duration: const Duration(milliseconds: 1400),
+      curve: Curves.easeOutCubic,
+      builder: (context, value, _) => SizedBox(
+        width: 16,
+        height: 26,
+        child: Column(
+          children: [
+            Container(
+              width: 7,
+              height: 3,
+              decoration: const BoxDecoration(
+                color: _brand,
+                borderRadius: BorderRadius.vertical(top: Radius.circular(1.5)),
+              ),
+            ),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(3.5),
+                  border: Border.all(color: _brand, width: 2),
+                ),
+                alignment: Alignment.bottomCenter,
+                child: FractionallySizedBox(
+                  heightFactor: value,
+                  widthFactor: 1,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: _brand,
+                      borderRadius: BorderRadius.circular(1.5),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

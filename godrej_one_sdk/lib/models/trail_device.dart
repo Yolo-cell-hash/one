@@ -50,7 +50,7 @@ class TrailDevice {
   final String id;
   final String name;
 
-  /// Shown under the name — "Digital Lock", "VDB".
+  /// Shown under the name — "Digital Lock", "VDP".
   final String type;
 
   /// Where it's installed — "Main Door". Prefixes every event line.
@@ -165,8 +165,8 @@ const List<TrailDevice> demoTrailDevices = [
   ),
   TrailDevice(
     id: 'video_door_bell',
-    name: 'Video Door Bell',
-    type: 'VDB',
+    name: 'Video Door Phone',
+    type: 'VDP',
     location: 'Main Door',
     category: DeviceCategory.cameras,
     image: 'images/devices/video_door_bell.png',

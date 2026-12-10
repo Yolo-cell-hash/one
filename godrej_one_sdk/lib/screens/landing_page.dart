@@ -165,13 +165,6 @@ class _LandingPageState extends State<LandingPage>
     });
   }
 
-  /// Straight to the Video Door Bell, skipping the welcome animation. It
-  /// opens over the Home tab, so back still passes through Home.
-  void _openVdb() {
-    if (_launching || _shellOpen) return;
-    _openHome(openVdb: true);
-  }
-
   /// Straight to Profile, skipping the welcome animation. Back from it goes
   /// to Home, then here.
   void _openProfile() {
@@ -179,7 +172,7 @@ class _LandingPageState extends State<LandingPage>
     _openHome(tab: 'profile');
   }
 
-  void _openHome({bool openVdb = false, String tab = 'home'}) async {
+  void _openHome({String tab = 'home'}) async {
     if (!mounted) return;
     _shellOpen = true;
 
@@ -191,7 +184,7 @@ class _LandingPageState extends State<LandingPage>
     await Navigator.of(context).push(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 600),
-        pageBuilder: (_, _, _) => HomeShell(openVdbOnStart: openVdb),
+        pageBuilder: (_, _, _) => const HomeShell(),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
@@ -389,8 +382,8 @@ class _LandingPageState extends State<LandingPage>
         left: 34,
         bottom: 177,
         child: _GlassRoundButton(
-          label: 'Video Door Bell',
-          onTap: _openVdb,
+          label: 'Video Door Phone',
+          onTap: () => showElegantToast(context, 'VDP coming soon'),
           child: const _VdbGlyph(),
         ),
       ),
@@ -580,7 +573,7 @@ class _GlassRoundButton extends StatelessWidget {
   }
 }
 
-/// The doorbell unit: a brand capsule with the camera lens over the button.
+/// The door phone unit: a brand capsule with the camera lens over the button.
 class _VdbGlyph extends StatelessWidget {
   const _VdbGlyph();
 

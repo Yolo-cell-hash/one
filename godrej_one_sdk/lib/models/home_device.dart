@@ -94,13 +94,12 @@ class HomeDevice {
     ),
     HomeDevice(
       id: 'vdb',
-      name: 'VDB',
+      name: 'VDP',
       location: 'Main door',
       image: 'images/devices/home/vdb.png',
       imageTop: 21,
       imageRight: 25,
       imageHeight: 71,
-      page: DevicePage('entrance', 'VDB'),
     ),
     HomeDevice(
       id: 'gsl_d1',
@@ -123,6 +122,7 @@ class HomeDevice {
       imageTop: 36,
       imageRight: 18,
       imageHeight: 43,
+      page: DevicePage('master_bedroom', 'NX Pro'),
     ),
     HomeDevice(
       id: 'eve_bullet',

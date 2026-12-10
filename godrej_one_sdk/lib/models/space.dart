@@ -75,6 +75,9 @@ class SpaceDevice {
     this.trailDeviceId,
     this.userCount = 0,
     this.infoCards = const [],
+    this.comingSoon = false,
+    this.lockerStyle = false,
+    this.backdrop,
   }) : assert(image != null || icon != null),
        customStats = stats;
 
@@ -102,6 +105,17 @@ class SpaceDevice {
 
   /// Cards under a lock's unlock button.
   final List<DeviceInfoCard> infoCards;
+
+  /// Not supported in the app yet: tapping it says so instead of opening
+  /// its page.
+  final bool comingSoon;
+
+  /// A locker (NX Pro): hold to unlock, tap to lock, with no auto-lock.
+  final bool lockerStyle;
+
+  /// A photo of the device itself, shown behind its page in place of the
+  /// room's.
+  final String? backdrop;
 
   /// Readings specific to this device; `null` uses [kind]'s defaults.
   final List<DeviceStat>? customStats;
@@ -306,8 +320,9 @@ const List<Space> demoSpaces = [
         ],
       ),
       SpaceDevice(
-        name: 'VDB',
+        name: 'VDP',
         kind: DeviceKind.doorbell,
+        comingSoon: true,
         image: 'images/vdb.png',
         imageWidthFactor: 0.55,
         imageHeightFactor: 1,
@@ -431,6 +446,17 @@ const List<Space> demoSpaces = [
     label: 'Master Bedroom',
     image: 'images/master_bedroom.png',
     devices: [
+      SpaceDevice(
+        name: 'NX Pro',
+        kind: DeviceKind.lock,
+        image: 'images/devices/nx_pro.png',
+        imageWidthFactor: 0.5,
+        imageHeightFactor: 0.55,
+        highlighted: true,
+        userCount: 4,
+        lockerStyle: true,
+        backdrop: 'images/nx_pro_wardrobe.jpg',
+      ),
       SpaceDevice(
         name: 'Wardrobe Lock',
         kind: DeviceKind.lock,

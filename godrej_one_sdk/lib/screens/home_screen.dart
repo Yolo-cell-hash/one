@@ -42,10 +42,7 @@ const _text = TextStyle(
 /// page; long-pressing it offers to hide, rename or remove it, and — for a
 /// device that needs attention — to show its notification.
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, this.openVdbOnStart = false});
-
-  /// Opens the Video Door Bell over Home right away, so back lands on Home.
-  final bool openVdbOnStart;
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -67,22 +64,6 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Scrolls the list while a dragged card is held near its top or bottom.
   Timer? _edgeScroll;
   double _edgeSpeed = 0;
-
-  @override
-  void initState() {
-    super.initState();
-    if (widget.openVdbOnStart) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        SpaceDetailScreen.open(
-          context,
-          spaceId: 'entrance',
-          deviceName: 'VDB',
-          animate: false,
-        );
-      });
-    }
-  }
 
   @override
   void dispose() {

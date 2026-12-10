@@ -72,7 +72,7 @@ class _ChatPageState extends State<_ChatPage> {
     ),
     const _Message('Who rang the doorbell today?', fromUser: true),
     const _Message(
-      'Your Video Door Bell rang twice today: at 10:42 AM and 4:15 PM. '
+      'Your Video Door Phone rang twice today: at 10:42 AM and 4:15 PM. '
       'Both clips are saved in Activity Trails.',
       fromUser: false,
     ),
@@ -86,9 +86,9 @@ class _ChatPageState extends State<_ChatPage> {
           'the landing page. I can remind you how!';
     }
     // Before locks: "doorbell" contains "door".
-    if (m.contains('bell') || m.contains('camera') || m.contains('vdb')) {
-      return 'Your Video Door Bell is online. Its last ring was at 4:15 PM, '
-          'and the clip is in Activity Trails.';
+    if (m.contains('bell') || m.contains('camera') || m.contains('vdp')) {
+      return 'Your Video Door Phone last rang at 4:15 PM, and the clip is in '
+          'Activity Trails. Its controls are coming soon to the app.';
     }
     if (m.contains('lock') || m.contains('door')) {
       return 'Done! All 3 doors are locked: Back door, Front door and '
