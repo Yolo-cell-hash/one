@@ -26,6 +26,40 @@ class DeviceStat {
   final Color? dot;
 }
 
+/// A card under a lock's unlock button — "Device Vitals", "Gateway" — that
+/// opens a sheet of its [details].
+class DeviceInfoCard {
+  const DeviceInfoCard({
+    required this.title,
+    required this.details,
+    this.icon,
+    this.image,
+    this.status,
+    this.statusDot,
+    this.note,
+    this.showDetailIcons = false,
+  });
+
+  final String title;
+
+  /// The card's glyph, or a product shot ([image]) in its place.
+  final IconData? icon;
+  final String? image;
+
+  /// A short status beside the glyph — "Offline" — with its dot.
+  final String? status;
+  final Color? statusDot;
+
+  /// Shows [details]' icons, with their dots, as the card's glyph.
+  final bool showDetailIcons;
+
+  /// The sheet's readings.
+  final List<DeviceStat> details;
+
+  /// A line under the readings in the sheet.
+  final String? note;
+}
+
 /// A device shown on a space's page.
 class SpaceDevice {
   const SpaceDevice({
@@ -40,6 +74,7 @@ class SpaceDevice {
     List<DeviceStat>? stats,
     this.trailDeviceId,
     this.userCount = 0,
+    this.infoCards = const [],
   }) : assert(image != null || icon != null),
        customStats = stats;
 
@@ -64,6 +99,9 @@ class SpaceDevice {
 
   /// People with access (locks); shows "Manage User" when non-zero.
   final int userCount;
+
+  /// Cards under a lock's unlock button.
+  final List<DeviceInfoCard> infoCards;
 
   /// Readings specific to this device; `null` uses [kind]'s defaults.
   final List<DeviceStat>? customStats;
@@ -177,6 +215,23 @@ class Space {
   final List<SpaceDevice> devices;
 }
 
+/// The IoT 9 lock's readings: its "Device Vitals" card.
+const _iot9Vitals = [
+  DeviceStat(
+    label: 'Door',
+    icon: Icons.door_front_door_outlined,
+    value: 'Closed',
+    dot: _green,
+  ),
+  DeviceStat(
+    label: 'Battery',
+    icon: Icons.battery_charging_full_outlined,
+    value: 'Critical',
+    dot: _red,
+  ),
+  DeviceStat(label: 'Status', icon: Icons.bluetooth, value: 'BLE'),
+];
+
 /// Placeholder data until the spaces / devices APIs are wired up.
 const List<Space> demoSpaces = [
   Space(
@@ -195,20 +250,59 @@ const List<Space> demoSpaces = [
         highlighted: true,
         trailDeviceId: 'advantis_iot9',
         userCount: 6,
-        stats: [
-          DeviceStat(
-            label: 'Door',
-            icon: Icons.door_front_door_outlined,
-            value: 'Closed',
-            dot: _green,
+        stats: _iot9Vitals,
+        infoCards: [
+          DeviceInfoCard(
+            title: 'Device Vitals',
+            showDetailIcons: true,
+            details: _iot9Vitals,
+            note:
+                'The battery is critical. Change it soon so the lock keeps '
+                'working.',
           ),
-          DeviceStat(
-            label: 'Battery',
-            icon: Icons.battery_charging_full_outlined,
-            value: 'Critical',
-            dot: _red,
+          DeviceInfoCard(
+            title: 'Gateway',
+            image: 'images/devices/iot9_gateway.png',
+            status: 'Offline',
+            statusDot: _amber,
+            details: [
+              DeviceStat(
+                label: 'Status',
+                icon: Icons.wifi_off_rounded,
+                value: 'Offline',
+                dot: _amber,
+              ),
+              DeviceStat(
+                label: 'Model',
+                icon: Icons.router_outlined,
+                value: 'IoT 9 Gateway',
+              ),
+              DeviceStat(
+                label: 'Paired lock',
+                icon: Icons.lock_outline_rounded,
+                value: 'Main Door Lock',
+              ),
+              DeviceStat(
+                label: 'Link to lock',
+                icon: Icons.bluetooth,
+                value: 'BLE',
+              ),
+              DeviceStat(
+                label: 'Last seen',
+                icon: Icons.history,
+                value: '2 hours ago',
+              ),
+              DeviceStat(
+                label: 'Firmware',
+                icon: Icons.memory_rounded,
+                value: 'v2.4.1',
+              ),
+            ],
+            note:
+                'While the gateway is offline, the lock works over '
+                'Bluetooth only: remote unlock and live alerts are paused. '
+                'Check it is plugged in and on Wi-Fi.',
           ),
-          DeviceStat(label: 'Status', icon: Icons.bluetooth, value: 'BLE'),
         ],
       ),
       SpaceDevice(
@@ -397,6 +491,68 @@ const List<Space> demoSpaces = [
         highlighted: true,
         trailDeviceId: 'advantis_gsl_d1',
         userCount: 4,
+        infoCards: [
+          DeviceInfoCard(
+            title: 'Battery : 10%',
+            icon: Icons.battery_1_bar_rounded,
+            details: [
+              DeviceStat(
+                label: 'Level',
+                icon: Icons.battery_1_bar_rounded,
+                value: '10%',
+                dot: _red,
+              ),
+              DeviceStat(
+                label: 'Status',
+                icon: Icons.warning_amber_rounded,
+                value: 'Low',
+                dot: _red,
+              ),
+              DeviceStat(
+                label: 'Batteries',
+                icon: Icons.battery_std_rounded,
+                value: '4 \u00d7 AA alkaline',
+              ),
+              DeviceStat(
+                label: 'Last changed',
+                icon: Icons.history,
+                value: '8 months ago',
+              ),
+            ],
+            note:
+                'The battery is low. Change the batteries soon, or use the '
+                'emergency USB-C port if it runs out.',
+          ),
+          DeviceInfoCard(
+            title: 'Bluetooth',
+            icon: Icons.bluetooth_connected_rounded,
+            details: [
+              DeviceStat(
+                label: 'Status',
+                icon: Icons.bluetooth_connected_rounded,
+                value: 'Connected',
+                dot: _green,
+              ),
+              DeviceStat(
+                label: 'Signal',
+                icon: Icons.network_cell_rounded,
+                value: 'Strong',
+                dot: _green,
+              ),
+              DeviceStat(
+                label: 'Range',
+                icon: Icons.social_distance_rounded,
+                value: 'About 10 m',
+              ),
+              DeviceStat(
+                label: 'Paired with',
+                icon: Icons.smartphone_rounded,
+                value: 'This phone',
+              ),
+            ],
+            note: 'Unlock from up to about 10 m away, with Bluetooth on.',
+          ),
+        ],
       ),
       SpaceDevice(
         name: 'Eve Pro 4G Mini-PT',

@@ -22,6 +22,7 @@ class ProfileStore extends ChangeNotifier {
   static const _propertyIndexKey = 'profile.propertyIndex';
   static const _deviceNamesKey = 'home.deviceNames';
   static const _hiddenDevicesKey = 'home.hiddenDevices';
+  static const _homeOrderKey = 'home.order';
 
   List<OnboardingUser> _users = UserNameOnboardingHandler.users;
   List<Property> _properties = Property.defaults;
@@ -42,6 +43,17 @@ class ProfileStore extends ChangeNotifier {
 
   /// Devices the resident hid from Home; still in their spaces.
   Set<String> _hiddenDevices = {};
+
+  /// The order the resident arranged Home's cards in, by id. Cards not in
+  /// it (new ones) follow, in their usual order.
+  List<String> _homeOrder = const [];
+  List<String> get homeOrder => _homeOrder;
+
+  void setHomeOrder(List<String> ids) {
+    _homeOrder = List.unmodifiable(ids);
+    notifyListeners();
+    _save();
+  }
 
   String? deviceName(String id) => _deviceNames[id];
   bool isHidden(String id) => _hiddenDevices.contains(id);
@@ -106,6 +118,9 @@ class ProfileStore extends ChangeNotifier {
         _deviceNames = (jsonDecode(names) as Map).cast<String, String>();
       }
       _hiddenDevices = {...?prefs.getStringList(_hiddenDevicesKey)};
+      _homeOrder = List.unmodifiable(
+        prefs.getStringList(_homeOrderKey) ?? const <String>[],
+      );
       final index = prefs.getInt(_propertyIndexKey) ?? 0;
       _propertyIndex = index.clamp(0, _properties.length - 1);
       notifyListeners();
@@ -187,6 +202,7 @@ class ProfileStore extends ChangeNotifier {
       await prefs.setInt(_propertyIndexKey, _propertyIndex);
       await prefs.setString(_deviceNamesKey, jsonEncode(_deviceNames));
       await prefs.setStringList(_hiddenDevicesKey, [..._hiddenDevices]);
+      await prefs.setStringList(_homeOrderKey, [..._homeOrder]);
     } catch (error) {
       debugPrint('ProfileStore: could not save ($error)');
     }

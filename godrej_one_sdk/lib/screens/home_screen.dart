@@ -1,3 +1,5 @@
+import 'dart:async';
+import 'dart:math' as math;
 import 'dart:ui' show ImageFilter;
 
 import 'package:animations/animations.dart';
@@ -14,6 +16,7 @@ import 'package:godrej_one_sdk/screens/epadlock/padlock_screen.dart';
 import 'package:godrej_one_sdk/screens/property_screen.dart';
 import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
+import 'package:godrej_one_sdk/widgets/action_card.dart';
 import 'package:godrej_one_sdk/widgets/app_dialogs.dart';
 import 'package:godrej_one_sdk/widgets/profile_widgets.dart';
 import 'package:godrej_one_sdk/widgets/user_circle_avatar_onboarding.dart';
@@ -54,6 +57,16 @@ class _HomeScreenState extends State<HomeScreen> {
 
   final _list = ScrollController();
   final _banner = PageController();
+  final _listKey = GlobalKey();
+
+  /// Rearranging Home's cards: they wiggle and can be dragged, in the order
+  /// [_draft] holds until it's saved.
+  bool _arranging = false;
+  List<String> _draft = const [];
+
+  /// Scrolls the list while a dragged card is held near its top or bottom.
+  Timer? _edgeScroll;
+  double _edgeSpeed = 0;
 
   @override
   void initState() {
@@ -73,6 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
   @override
   void dispose() {
+    _edgeScroll?.cancel();
     _list.dispose();
     _banner.dispose();
     super.dispose();
@@ -93,18 +107,93 @@ class _HomeScreenState extends State<HomeScreen> {
       'closed.',
       activeRingColor,
     ),
-    const _BannerPage(
-      'Energy usage today is 24.6 kWh, 8% lower than yesterday.',
-      activeRingColor,
-    ),
     for (final device in devices)
       if (device.health != DeviceHealth.ok)
         _BannerPage(
           device.alertFor(device.name),
-          _healthColor(device.health),
+          _healthColor(device.alertSeverity),
           deviceId: device.id,
         ),
   ];
+
+  /// The cards Home shows — its devices and the paired E-Padlock — in the
+  /// resident's order: [order] first, then any card it doesn't name yet.
+  List<_HomeItem> _ordered(List<_HomeItem> items, List<String> order) {
+    int rank(_HomeItem item) {
+      final i = order.indexOf(item.id);
+      return i < 0 ? order.length + items.indexOf(item) : i;
+    }
+
+    return [...items]..sort((a, b) => rank(a).compareTo(rank(b)));
+  }
+
+  void _startArranging(List<_HomeItem> shown) {
+    HapticFeedback.mediumImpact();
+    setState(() {
+      _arranging = true;
+      _draft = [for (final item in shown) item.id];
+    });
+  }
+
+  /// Keeps the new order, with hidden cards where they were.
+  void _finishArranging() {
+    final store = context.read<ProfileStore>();
+    final rest = store.homeOrder.where((id) => !_draft.contains(id));
+    store.setHomeOrder([..._draft, ...rest]);
+    _stopEdgeScroll();
+    setState(() => _arranging = false);
+    showElegantToast(context, 'Home layout saved');
+  }
+
+  /// Moves the dragged card into the place of the card it's over.
+  void _moveCard(String dragged, String over) {
+    final from = _draft.indexOf(dragged);
+    final to = _draft.indexOf(over);
+    if (from < 0 || to < 0 || from == to) return;
+    HapticFeedback.selectionClick();
+    setState(() {
+      _draft = [..._draft]
+        ..removeAt(from)
+        ..insert(to, dragged);
+    });
+  }
+
+  /// Scrolls when a dragged card nears the visible list's top or bottom
+  /// edge (the bottom bar floats over the list, so its edge is above it).
+  void _onDragMoved(Offset global, double bottomInset) {
+    final box = _listKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null) return;
+    final top = box.localToGlobal(Offset.zero).dy;
+    final bottom = top + box.size.height - bottomInset;
+    const zone = 70.0;
+    const maxSpeed = 14.0;
+    double speed = 0;
+    if (global.dy < top + zone) {
+      speed = -maxSpeed * ((top + zone - global.dy) / zone).clamp(0.0, 1.0);
+    } else if (global.dy > bottom - zone) {
+      speed = maxSpeed * ((global.dy - bottom + zone) / zone).clamp(0.0, 1.0);
+    }
+    _edgeSpeed = speed;
+    if (speed == 0) {
+      _stopEdgeScroll();
+    } else {
+      _edgeScroll ??= Timer.periodic(const Duration(milliseconds: 16), (_) {
+        if (!_list.hasClients) return;
+        final position = _list.position;
+        _list.jumpTo(
+          (_list.offset + _edgeSpeed).clamp(
+            position.minScrollExtent,
+            position.maxScrollExtent,
+          ),
+        );
+      });
+    }
+  }
+
+  void _stopEdgeScroll() {
+    _edgeScroll?.cancel();
+    _edgeScroll = null;
+  }
 
   /// Taps on cards that don't open a page: offline devices, and those whose
   /// page isn't built yet.
@@ -130,6 +219,8 @@ class _HomeScreenState extends State<HomeScreen> {
         await _hide(device);
       case _DeviceAction.edit:
         await _rename(device);
+      case _DeviceAction.rearrange:
+        _startArranging(_shownItems(context.read<ProfileStore>()));
       case _DeviceAction.notifications:
         await _showNotification(device);
       case _DeviceAction.remove:
@@ -219,66 +310,147 @@ class _HomeScreenState extends State<HomeScreen> {
 
     final store = context.watch<ProfileStore>();
     final devices = _devices(store);
-    final shown = [
-      for (final device in devices)
-        if (!store.isHidden(device.id)) device,
-    ];
+    context.watch<PadlockController>();
+    final shown = _arranging
+        ? _ordered(_shownItems(store), _draft)
+        : _shownItems(store);
+    final listBottom = barHeight + media.padding.bottom + gap * 2;
 
-    return ColoredBox(
-      color: _brand,
-      child: Column(
-        children: [
-          Padding(
-            padding: EdgeInsets.fromLTRB(16, media.padding.top + 26, 20, 26),
-            child: const _Header(),
-          ),
-          Expanded(
-            child: ClipRRect(
-              borderRadius: const BorderRadius.vertical(
-                top: Radius.circular(28),
-              ),
-              child: ColoredBox(
-                // Not pure white, so the cards' shadows read against it.
-                color: _sheet,
-                child: ListView(
-                  controller: _list,
-                  padding: EdgeInsets.fromLTRB(
-                    17,
-                    18,
-                    17,
-                    barHeight + media.padding.bottom + gap * 2,
-                  ),
-                  children: [
-                    _StatusBanner(
-                      pages: _bannerPages(devices),
-                      controller: _banner,
-                    ),
-                    const SizedBox(height: 18),
-                    _DeviceGrid(
-                      devices: shown,
-                      onTap: _onCardTap,
-                      onLongPress: _showActions,
-                    ),
-                    if (store.hiddenCount > 0)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 14),
-                        child: Center(
-                          child: TextButton(
-                            onPressed: store.showHiddenDevices,
-                            style: TextButton.styleFrom(
-                              foregroundColor: _brand,
-                            ),
-                            child: Text(
-                              'Show hidden devices (${store.hiddenCount})',
-                              style: _text.copyWith(fontSize: 14),
+    return PopScope(
+      // Back while rearranging just finishes it.
+      canPop: !_arranging,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _arranging) _finishArranging();
+      },
+      child: ColoredBox(
+        color: _brand,
+        child: Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(16, media.padding.top + 26, 20, 26),
+              child: const _Header(),
+            ),
+            Expanded(
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(28),
+                ),
+                child: ColoredBox(
+                  // Not pure white, so the cards' shadows read against it.
+                  color: _sheet,
+                  child: ListView(
+                    key: _listKey,
+                    controller: _list,
+                    padding: EdgeInsets.fromLTRB(17, 18, 17, listBottom),
+                    children: [
+                      AnimatedSwitcher(
+                        duration: const Duration(milliseconds: 220),
+                        child: _arranging
+                            ? _ArrangeBar(onDone: _finishArranging)
+                            : _StatusBanner(
+                                pages: _bannerPages(devices),
+                                controller: _banner,
+                              ),
+                      ),
+                      const SizedBox(height: 18),
+                      _DeviceGrid(
+                        items: shown,
+                        arranging: _arranging,
+                        onTap: _onCardTap,
+                        onLongPress: _showActions,
+                        onHover: _moveCard,
+                        onDragMoved: (global) =>
+                            _onDragMoved(global, listBottom),
+                        onDragEnded: _stopEdgeScroll,
+                      ),
+                      if (store.hiddenCount > 0 && !_arranging)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 14),
+                          child: Center(
+                            child: TextButton(
+                              onPressed: store.showHiddenDevices,
+                              style: TextButton.styleFrom(
+                                foregroundColor: _brand,
+                              ),
+                              child: Text(
+                                'Show hidden devices (${store.hiddenCount})',
+                                style: _text.copyWith(fontSize: 14),
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Home's visible cards, in the saved order.
+  List<_HomeItem> _shownItems(ProfileStore store) {
+    final padlockPaired = context.read<PadlockController>().lock != null;
+    return _ordered([
+      for (final device in _devices(store))
+        if (!store.isHidden(device.id)) _HomeItem(device.id, device: device),
+      if (padlockPaired) const _HomeItem(_padlockCardId),
+    ], store.homeOrder);
+  }
+}
+
+const _padlockCardId = 'epadlock';
+
+/// One rearrangeable Home card: a device, or (with no [device]) the paired
+/// E-Padlock.
+class _HomeItem {
+  const _HomeItem(this.id, {this.device});
+
+  final String id;
+  final HomeDevice? device;
+
+  @override
+  bool operator ==(Object other) => other is _HomeItem && other.id == id;
+
+  @override
+  int get hashCode => id.hashCode;
+}
+
+/// Stands in for the banner while rearranging.
+class _ArrangeBar extends StatelessWidget {
+  const _ArrangeBar({required this.onDone});
+
+  final VoidCallback onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      height: 82,
+      padding: const EdgeInsets.fromLTRB(22, 0, 12, 0),
+      decoration: BoxDecoration(
+        color: const Color(0xFFF6F6F6),
+        borderRadius: BorderRadius.circular(33),
+        border: Border.all(color: _brand.withValues(alpha: 0.35), width: 1.4),
+      ),
+      child: Row(
+        children: [
+          const Icon(Icons.open_with_rounded, color: _brand, size: 20),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Press and drag the cards into the order you like',
+              maxLines: 2,
+              style: _text.copyWith(fontSize: 12.3, height: 1.3),
+            ),
+          ),
+          const SizedBox(width: 10),
+          BrandPillButton(
+            label: 'Done',
+            fontSize: 14,
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 9),
+            onTap: onDone,
           ),
         ],
       ),
@@ -449,55 +621,189 @@ class _StatusBannerState extends State<_StatusBanner> {
   }
 }
 
-/// Two columns of device cards, then "Add Devices" and "Add Widgets".
+/// Two columns of Home's cards, then "Add Devices" and "Add Widgets".
+/// While [arranging], the cards wiggle and can be dragged to new places.
 class _DeviceGrid extends StatelessWidget {
   const _DeviceGrid({
-    required this.devices,
+    required this.items,
+    required this.arranging,
     required this.onTap,
     required this.onLongPress,
+    required this.onHover,
+    required this.onDragMoved,
+    required this.onDragEnded,
   });
 
-  final List<HomeDevice> devices;
+  final List<_HomeItem> items;
+  final bool arranging;
   final ValueChanged<HomeDevice> onTap;
   final void Function(HomeDevice, GlobalKey) onLongPress;
+  final void Function(String dragged, String over) onHover;
+  final ValueChanged<Offset> onDragMoved;
+  final VoidCallback onDragEnded;
 
   @override
   Widget build(BuildContext context) {
     final tiles = <Widget>[
-      for (final device in devices)
-        _DeviceCard(
-          key: ValueKey(device.id),
-          device: device,
-          onTap: () => onTap(device),
-          onLongPress: onLongPress,
+      for (final (i, item) in items.indexed)
+        if (arranging)
+          _ArrangeTile(
+            key: ValueKey('arrange-${item.id}'),
+            item: item,
+            phase: i,
+            onHover: onHover,
+            onDragMoved: onDragMoved,
+            onDragEnded: onDragEnded,
+          )
+        else if (item.device case final device?)
+          _DeviceCard(
+            key: ValueKey(device.id),
+            device: device,
+            onTap: () => onTap(device),
+            onLongPress: onLongPress,
+          )
+        else
+          const _PadlockCard(key: ValueKey(_padlockCardId)),
+      for (final add in [
+        _AddCard(
+          title: 'Add Devices',
+          icon: Icons.workspaces_filled,
+          onTap: () => context.read<BottomBarProvider>().selectById('devices'),
         ),
-      if (context.watch<PadlockController>().lock != null)
-        const _PadlockCard(key: ValueKey('epadlock')),
-      _AddCard(
-        title: 'Add Devices',
-        icon: Icons.workspaces_filled,
-        onTap: () => context.read<BottomBarProvider>().selectById('devices'),
-      ),
-      _AddCard(
-        title: 'Add Widgets',
-        icon: Icons.dashboard_customize_rounded,
-        onTap: () => showElegantToast(context, 'More widgets coming soon'),
-      ),
+        _AddCard(
+          title: 'Add Widgets',
+          icon: Icons.dashboard_customize_rounded,
+          onTap: () => showElegantToast(context, 'More widgets coming soon'),
+        ),
+      ])
+        AnimatedOpacity(
+          opacity: arranging ? 0.4 : 1,
+          duration: const Duration(milliseconds: 200),
+          child: IgnorePointer(ignoring: arranging, child: add),
+        ),
     ];
-    return Column(
-      spacing: 19,
-      children: [
-        for (var i = 0; i < tiles.length; i += 2)
-          Row(
-            spacing: 13,
-            children: [
-              Expanded(child: tiles[i]),
-              Expanded(
-                child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox(),
+    // One parent for every card, so a card moved to another row keeps its
+    // state — including a drag in progress.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        const gap = 13.0;
+        final width = (constraints.maxWidth - gap) / 2;
+        return Wrap(
+          spacing: gap,
+          runSpacing: 19,
+          children: [
+            for (final tile in tiles)
+              SizedBox(key: tile.key, width: width, child: tile),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// A card while Home is being rearranged: it wiggles, lifts when pressed
+/// and dragged, and gives its place to a card dragged over it.
+class _ArrangeTile extends StatefulWidget {
+  const _ArrangeTile({
+    super.key,
+    required this.item,
+    required this.phase,
+    required this.onHover,
+    required this.onDragMoved,
+    required this.onDragEnded,
+  });
+
+  final _HomeItem item;
+
+  /// Staggers the wiggle, so neighbouring cards don't move in step.
+  final int phase;
+  final void Function(String dragged, String over) onHover;
+  final ValueChanged<Offset> onDragMoved;
+  final VoidCallback onDragEnded;
+
+  @override
+  State<_ArrangeTile> createState() => _ArrangeTileState();
+}
+
+class _ArrangeTileState extends State<_ArrangeTile>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _wiggle = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 260),
+  )..repeat(reverse: true);
+
+  @override
+  void initState() {
+    super.initState();
+    _wiggle.value = (widget.phase * 0.37) % 1;
+  }
+
+  @override
+  void dispose() {
+    _wiggle.dispose();
+    super.dispose();
+  }
+
+  Widget _content() => widget.item.device == null
+      ? const _PadlockCardContent()
+      : DeviceCardContent(device: widget.item.device!);
+
+  @override
+  Widget build(BuildContext context) {
+    final id = widget.item.id;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final lifted = SizedBox(
+          width: constraints.maxWidth,
+          child: Transform.scale(
+            scale: 1.06,
+            child: Material(
+              type: MaterialType.transparency,
+              child: _Tile(
+                color: const Color(0xFFF8F8F8),
+                lifted: true,
+                child: _content(),
               ),
-            ],
+            ),
           ),
-      ],
+        );
+        return DragTarget<String>(
+          onWillAcceptWithDetails: (details) {
+            if (details.data != id) widget.onHover(details.data, id);
+            return details.data != id;
+          },
+          builder: (context, _, _) => LongPressDraggable<String>(
+            data: id,
+            delay: const Duration(milliseconds: 160),
+            hapticFeedbackOnStart: true,
+            feedback: lifted,
+            onDragUpdate: (details) =>
+                widget.onDragMoved(details.globalPosition),
+            onDragEnd: (_) => widget.onDragEnded(),
+            onDragCompleted: widget.onDragEnded,
+            onDraggableCanceled: (_, _) => widget.onDragEnded(),
+            childWhenDragging: Container(
+              height: _Tile.height,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(_tileRadius),
+                color: _brand.withValues(alpha: 0.04),
+                border: Border.all(
+                  color: _brand.withValues(alpha: 0.25),
+                  width: 1.4,
+                ),
+              ),
+            ),
+            child: AnimatedBuilder(
+              animation: _wiggle,
+              builder: (_, child) => Transform.rotate(
+                angle: (_wiggle.value - 0.5) * 2 * (math.pi / 260),
+                child: child,
+              ),
+              child: _Tile(child: _content()),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -720,11 +1026,7 @@ class _PadlockCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final padlock = context.watch<PadlockController>();
-    final lock = padlock.lock!;
-    final health = padlock.adminEnrolled
-        ? DeviceHealth.ok
-        : DeviceHealth.warning;
+    final lock = context.watch<PadlockController>().lock!;
     return Semantics(
       button: true,
       label: '${lock.name}, E-Padlock',
@@ -733,58 +1035,72 @@ class _PadlockCard extends StatelessWidget {
         onTap: () => Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const PadlockScreen())),
-        child: _Tile(
-          child: Stack(
+        child: const _Tile(child: _PadlockCardContent()),
+      ),
+    );
+  }
+}
+
+/// The E-Padlock card's name, label, health dot and lock glyph.
+class _PadlockCardContent extends StatelessWidget {
+  const _PadlockCardContent();
+
+  @override
+  Widget build(BuildContext context) {
+    final padlock = context.watch<PadlockController>();
+    final lock = padlock.lock;
+    if (lock == null) return const SizedBox.shrink();
+    final health = padlock.adminEnrolled
+        ? DeviceHealth.ok
+        : DeviceHealth.warning;
+    return Stack(
+      children: [
+        Positioned(
+          right: 14,
+          top: 0,
+          bottom: 0,
+          child: Icon(
+            padlock.shackle == ShackleState.unlocked
+                ? Icons.lock_open_rounded
+                : Icons.lock_rounded,
+            color: _brand.withValues(alpha: 0.85),
+            size: 54,
+          ),
+        ),
+        Positioned(
+          left: 14,
+          top: 16,
+          right: 74,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Positioned(
-                right: 14,
-                top: 0,
-                bottom: 0,
-                child: Icon(
-                  padlock.shackle == ShackleState.unlocked
-                      ? Icons.lock_open_rounded
-                      : Icons.lock_rounded,
-                  color: _brand.withValues(alpha: 0.85),
-                  size: 54,
-                ),
+              Text(
+                lock.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: _text.copyWith(fontSize: 15.5),
               ),
-              Positioned(
-                left: 14,
-                top: 16,
-                right: 74,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      lock.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: _text.copyWith(fontSize: 15.5),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      'E-Padlock',
-                      style: _text.copyWith(fontSize: 11, height: 1.2),
-                    ),
-                  ],
-                ),
-              ),
-              Positioned(
-                left: 14,
-                bottom: 20,
-                child: Container(
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: _healthColor(health),
-                    shape: BoxShape.circle,
-                  ),
-                ),
+              const SizedBox(height: 4),
+              Text(
+                'E-Padlock',
+                style: _text.copyWith(fontSize: 11, height: 1.2),
               ),
             ],
           ),
         ),
-      ),
+        Positioned(
+          left: 14,
+          bottom: 20,
+          child: Container(
+            width: 10,
+            height: 10,
+            decoration: BoxDecoration(
+              color: _healthColor(health),
+              shape: BoxShape.circle,
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -828,13 +1144,14 @@ class _AddCard extends StatelessWidget {
 
 // ------------------------------------------------------------ long-press menu
 
-enum _DeviceAction { hide, edit, notifications, remove }
+enum _DeviceAction { hide, edit, rearrange, notifications, remove }
 
 /// The long-press menu's rows for [device]: Notifications only for a device
 /// that needs attention.
 List<_DeviceAction> _actionsFor(HomeDevice device) => [
   _DeviceAction.hide,
   _DeviceAction.edit,
+  _DeviceAction.rearrange,
   if (device.health != DeviceHealth.ok) _DeviceAction.notifications,
   _DeviceAction.remove,
 ];
@@ -942,7 +1259,7 @@ class _ActionMenu extends StatelessWidget {
   final ValueChanged<_DeviceAction> onSelect;
 
   _MenuItem _item(_DeviceAction action) {
-    final notifyColor = device.health == DeviceHealth.offline
+    final notifyColor = device.alertSeverity == DeviceHealth.offline
         ? _offline
         : _notifyAmber;
     return switch (action) {
@@ -954,6 +1271,11 @@ class _ActionMenu extends StatelessWidget {
       _DeviceAction.edit => _MenuItem(
         leading: const _EditGlyph(),
         label: 'Edit Device',
+        onTap: () => onSelect(action),
+      ),
+      _DeviceAction.rearrange => _MenuItem(
+        leading: const Icon(Icons.open_with_rounded, size: 17),
+        label: 'Rearrange Home',
         onTap: () => onSelect(action),
       ),
       _DeviceAction.notifications => _MenuItem(

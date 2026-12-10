@@ -152,126 +152,133 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
                     ],
                   ),
                 ),
-                const Spacer(),
                 // Same backdrop and header either way — only this part swaps
-                // between the room overview and the selected device's controls.
-                AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 280),
-                  switchInCurve: Curves.easeOut,
-                  switchOutCurve: Curves.easeIn,
-                  layoutBuilder: (current, previous) => Stack(
-                    alignment: Alignment.bottomCenter,
-                    children: [...previous, ?current],
-                  ),
-                  transitionBuilder: (child, animation) => FadeTransition(
-                    opacity: animation,
-                    child: SlideTransition(
-                      position: Tween(
-                        begin: const Offset(0, 0.06),
-                        end: Offset.zero,
-                      ).animate(animation),
-                      child: child,
+                // between the room overview and the selected device's
+                // controls. It has all the room under the header: the
+                // overview sits at its foot, a lock centres its unlock
+                // button in it.
+                Expanded(
+                  child: AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 280),
+                    switchInCurve: Curves.easeOut,
+                    switchOutCurve: Curves.easeIn,
+                    layoutBuilder: (current, previous) => Stack(
+                      alignment: Alignment.bottomCenter,
+                      children: [...previous, ?current],
                     ),
-                  ),
-                  child: device == null
-                      ? Column(
-                          key: const ValueKey('overview'),
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 17,
-                              ),
-                              child: Row(
-                                crossAxisAlignment: CrossAxisAlignment.end,
-                                children: [
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment:
-                                          CrossAxisAlignment.start,
-                                      children: [
-                                        Text(
-                                          space.label,
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
-                                          style: const TextStyle(
-                                            fontSize: 26,
-                                            color: Colors.white,
-                                            fontFamily: 'GEG',
-                                            package: 'godrej_one_sdk',
-                                            fontWeight: FontWeight.w700,
-                                            shadows: [
-                                              Shadow(
-                                                color: Colors.black38,
-                                                blurRadius: 8,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                        const SizedBox(height: 6),
-                                        Text(
-                                          '$count ${count == 1 ? 'device' : 'devices'}',
-                                          style: const TextStyle(
-                                            fontSize: 16,
-                                            color: Colors.white,
-                                            fontFamily: 'GEG',
-                                            package: 'godrej_one_sdk',
-                                            shadows: [
-                                              Shadow(
-                                                color: Colors.black38,
-                                                blurRadius: 8,
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  // Sits level with the room name, as in the design.
-                                  Padding(
-                                    padding: const EdgeInsets.only(bottom: 30),
-                                    child: _SpaceToggle(
-                                      value: _isOn,
-                                      onChanged: (value) =>
-                                          setState(() => _isOn = value),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const SizedBox(height: 16),
-                            SizedBox(
-                              height: cardHeight,
-                              child: ListView.separated(
-                                scrollDirection: Axis.horizontal,
+                    transitionBuilder: (child, animation) => FadeTransition(
+                      opacity: animation,
+                      child: SlideTransition(
+                        position: Tween(
+                          begin: const Offset(0, 0.06),
+                          end: Offset.zero,
+                        ).animate(animation),
+                        child: child,
+                      ),
+                    ),
+                    child: device == null
+                        ? Column(
+                            key: const ValueKey('overview'),
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Padding(
                                 padding: const EdgeInsets.symmetric(
-                                  horizontal: 16,
+                                  horizontal: 17,
                                 ),
-                                // Room for the cards' soft shadows.
-                                clipBehavior: Clip.none,
-                                itemCount: count + 1,
-                                separatorBuilder: (_, _) =>
-                                    const SizedBox(width: 12),
-                                itemBuilder: (context, i) => i == 0
-                                    ? _AddDeviceCard(height: cardHeight)
-                                    : _DeviceCard(
-                                        device: space.devices[i - 1],
-                                        height: cardHeight,
-                                        width: cardHeight * 1.26,
-                                        isOn: _isOn,
-                                        onTap: () => setState(
-                                          () => _device = space.devices[i - 1],
-                                        ),
+                                child: Row(
+                                  crossAxisAlignment: CrossAxisAlignment.end,
+                                  children: [
+                                    Expanded(
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            space.label,
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                            style: const TextStyle(
+                                              fontSize: 26,
+                                              color: Colors.white,
+                                              fontFamily: 'GEG',
+                                              package: 'godrej_one_sdk',
+                                              fontWeight: FontWeight.w700,
+                                              shadows: [
+                                                Shadow(
+                                                  color: Colors.black38,
+                                                  blurRadius: 8,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                          const SizedBox(height: 6),
+                                          Text(
+                                            '$count ${count == 1 ? 'device' : 'devices'}',
+                                            style: const TextStyle(
+                                              fontSize: 16,
+                                              color: Colors.white,
+                                              fontFamily: 'GEG',
+                                              package: 'godrej_one_sdk',
+                                              shadows: [
+                                                Shadow(
+                                                  color: Colors.black38,
+                                                  blurRadius: 8,
+                                                ),
+                                              ],
+                                            ),
+                                          ),
+                                        ],
                                       ),
+                                    ),
+                                    // Sits level with the room name, as in the design.
+                                    Padding(
+                                      padding: const EdgeInsets.only(
+                                        bottom: 30,
+                                      ),
+                                      child: _SpaceToggle(
+                                        value: _isOn,
+                                        onChanged: (value) =>
+                                            setState(() => _isOn = value),
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ],
-                        )
-                      : Padding(
-                          key: ValueKey(device),
-                          padding: const EdgeInsets.symmetric(horizontal: 17),
-                          child: DeviceControlPanel(device: device),
-                        ),
+                              const SizedBox(height: 16),
+                              SizedBox(
+                                height: cardHeight,
+                                child: ListView.separated(
+                                  scrollDirection: Axis.horizontal,
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 16,
+                                  ),
+                                  // Room for the cards' soft shadows.
+                                  clipBehavior: Clip.none,
+                                  itemCount: count + 1,
+                                  separatorBuilder: (_, _) =>
+                                      const SizedBox(width: 12),
+                                  itemBuilder: (context, i) => i == 0
+                                      ? _AddDeviceCard(height: cardHeight)
+                                      : _DeviceCard(
+                                          device: space.devices[i - 1],
+                                          height: cardHeight,
+                                          width: cardHeight * 1.26,
+                                          isOn: _isOn,
+                                          onTap: () => setState(
+                                            () =>
+                                                _device = space.devices[i - 1],
+                                          ),
+                                        ),
+                                ),
+                              ),
+                            ],
+                          )
+                        : Padding(
+                            key: ValueKey(device),
+                            padding: const EdgeInsets.symmetric(horizontal: 17),
+                            child: DeviceControlPanel(device: device),
+                          ),
+                  ),
                 ),
                 SizedBox(height: barHeight + media.padding.bottom + gap * 1.5),
               ],

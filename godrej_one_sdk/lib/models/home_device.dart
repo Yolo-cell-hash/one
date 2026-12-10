@@ -32,6 +32,7 @@ class HomeDevice {
     this.page,
     this.health = DeviceHealth.ok,
     this.alert,
+    this.alertLevel,
   });
 
   final String id;
@@ -56,6 +57,12 @@ class HomeDevice {
   /// [DeviceHealth.ok]. `{name}` stands for the device's current name.
   final String? alert;
 
+  /// How urgent [alert] is — its banner's border colour. Defaults to
+  /// [health]; set when the alert is more pressing than the card's dot.
+  final DeviceHealth? alertLevel;
+
+  DeviceHealth get alertSeverity => alertLevel ?? health;
+
   String alertFor(String name) => (alert ?? '').replaceAll('{name}', name);
 
   HomeDevice renamed(String name) => HomeDevice(
@@ -69,6 +76,7 @@ class HomeDevice {
     page: page,
     health: health,
     alert: alert,
+    alertLevel: alertLevel,
   );
 
   static const demo = [
@@ -81,6 +89,8 @@ class HomeDevice {
       imageRight: 16,
       imageHeight: 85,
       page: DevicePage('entrance', 'Main Door Lock'),
+      health: DeviceHealth.warning,
+      alert: '{name} Gateway is offline limiting connectivity.',
     ),
     HomeDevice(
       id: 'vdb',
@@ -102,7 +112,8 @@ class HomeDevice {
       imageHeight: 88,
       page: DevicePage('back_door', 'GSL D1'),
       health: DeviceHealth.warning,
-      alert: 'Backdoor battery is low. Change within 15 days.',
+      alert: 'GSLD1 Battery is low, change the batteries',
+      alertLevel: DeviceHealth.offline,
     ),
     HomeDevice(
       id: 'nx_pro',
@@ -142,7 +153,7 @@ class HomeDevice {
       imageRight: 19,
       imageHeight: 61,
       health: DeviceHealth.offline,
-      alert: '{name} is offline. Check its power and Wi-Fi connection.',
+      alert: '{name} is offline. Check its batteries',
     ),
     HomeDevice(
       id: 'rion',

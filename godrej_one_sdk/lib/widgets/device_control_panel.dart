@@ -5,7 +5,7 @@ import 'package:godrej_one_sdk/models/trail_device.dart';
 import 'package:godrej_one_sdk/screens/device_activity_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
-import 'package:godrej_one_sdk/widgets/hold_to_unlock.dart';
+import 'package:godrej_one_sdk/widgets/round_hold_to_unlock.dart';
 
 const _brand = Color(0xFF810055);
 const _onBorder = Color(0xFF8DFC63);
@@ -19,7 +19,11 @@ const _labelStyle = TextStyle(
   package: 'godrej_one_sdk',
 );
 
-/// The bottom half of a device's page, assembled from the device itself:
+/// The bottom half of a device's page, assembled from the device itself.
+///
+/// A lock gets a round hold-to-unlock button in the middle of the page, and
+/// under it its shortcut tiles and [SpaceDevice.infoCards] ("Device
+/// Vitals", "Gateway"…), two to a row. Every other device gets:
 ///
 /// * a status card of its [SpaceDevice.stats];
 /// * shortcut tiles — "Manage User" when it has users, "Activity Trail"
@@ -37,6 +41,7 @@ class DeviceControlPanel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final shortcuts = _shortcuts(context);
+    if (device.kind == DeviceKind.lock) return _lockLayout(context, shortcuts);
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -50,6 +55,55 @@ class DeviceControlPanel extends StatelessWidget {
           ),
         ..._primaryControls(),
       ],
+    );
+  }
+
+  /// The unlock button centred in the space above the tiles, which fill the
+  /// bottom two to a row.
+  Widget _lockLayout(BuildContext context, List<Widget> shortcuts) {
+    final tiles = [
+      ...shortcuts,
+      for (final card in device.infoCards)
+        _ShortcutTile(
+          title: card.title,
+          onTap: () => _showInfoSheet(context, card),
+          child: _InfoGlyph(card: card),
+        ),
+    ];
+    final w = MediaQuery.sizeOf(context).width;
+    return Column(
+      children: [
+        Expanded(
+          child: Center(
+            child: RoundHoldToUnlock(
+              target: _lockTarget(device.name),
+              size: (w * 0.36).clamp(124.0, 160.0),
+            ),
+          ),
+        ),
+        for (var i = 0; i < tiles.length; i += 2) ...[
+          if (i > 0) const SizedBox(height: _gap),
+          Row(
+            spacing: _gap,
+            children: [
+              Expanded(child: tiles[i]),
+              Expanded(
+                child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox(),
+              ),
+            ],
+          ),
+        ],
+      ],
+    );
+  }
+
+  void _showInfoSheet(BuildContext context, DeviceInfoCard card) {
+    showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (_) => _InfoSheet(deviceName: device.name, card: card),
     );
   }
 
@@ -76,7 +130,8 @@ class DeviceControlPanel extends StatelessWidget {
           ),
           child: const Icon(Icons.access_time_filled, color: _brand, size: 24),
         ),
-      if (device.userCount == 0 || trailDevice == null)
+      if ((device.userCount == 0 || trailDevice == null) &&
+          !(device.kind == DeviceKind.lock && device.infoCards.isNotEmpty))
         switch (device.kind) {
           DeviceKind.camera || DeviceKind.doorbell => _ShortcutTile(
             title: 'Recordings',
@@ -109,7 +164,7 @@ class DeviceControlPanel extends StatelessWidget {
   List<Widget> _primaryControls() {
     switch (device.kind) {
       case DeviceKind.lock:
-        return [HoldToUnlock(target: _lockTarget(device.name))];
+        return const []; // Laid out by _lockLayout.
       case DeviceKind.camera:
       case DeviceKind.doorbell:
         return [_LiveView(title: device.name)];
@@ -479,6 +534,175 @@ class _BrightnessCardState extends State<_BrightnessCard> {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// An info card's glyph: its product shot or icon, a status beside it, or
+/// its readings' icons in a row.
+class _InfoGlyph extends StatelessWidget {
+  const _InfoGlyph({required this.card});
+
+  final DeviceInfoCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    if (card.showDetailIcons) {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        spacing: 12,
+        children: [
+          for (final stat in card.details)
+            Badge(
+              isLabelVisible: stat.dot != null,
+              smallSize: 7,
+              backgroundColor: stat.dot,
+              child: Icon(stat.icon, color: _brand, size: 22),
+            ),
+        ],
+      );
+    }
+    final image = card.image;
+    final glyph = image != null
+        ? Image.asset(
+            image,
+            package: 'godrej_one_sdk',
+            height: 30,
+            filterQuality: FilterQuality.medium,
+          )
+        : Icon(card.icon, color: _brand, size: 24);
+    if (card.status == null) return glyph;
+    return Row(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        glyph,
+        const SizedBox(width: 10),
+        if (card.statusDot != null) ...[
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: card.statusDot,
+              shape: BoxShape.circle,
+            ),
+            child: const SizedBox.square(dimension: 8),
+          ),
+          const SizedBox(width: 5),
+        ],
+        Text(card.status!, style: _labelStyle.copyWith(fontSize: 13)),
+      ],
+    );
+  }
+}
+
+/// An info card's readings, in a sheet over the device page.
+class _InfoSheet extends StatelessWidget {
+  const _InfoSheet({required this.deviceName, required this.card});
+
+  final String deviceName;
+  final DeviceInfoCard card;
+
+  @override
+  Widget build(BuildContext context) {
+    final image = card.image;
+    final title = card.title.split(':').first.trim();
+    return SafeArea(
+      child: Container(
+        margin: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(22, 12, 22, 18),
+        decoration: BoxDecoration(
+          color: const Color(0xFFF7F7F7),
+          borderRadius: BorderRadius.circular(30),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: const Color(0xFFD6D6D6),
+                  borderRadius: BorderRadius.circular(2),
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              title,
+              style: _labelStyle.copyWith(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              deviceName,
+              style: _labelStyle.copyWith(
+                fontSize: 13,
+                color: const Color(0xFF8A8A8A),
+              ),
+            ),
+            if (image != null) ...[
+              const SizedBox(height: 14),
+              Center(
+                child: Image.asset(
+                  image,
+                  package: 'godrej_one_sdk',
+                  height: 130,
+                  filterQuality: FilterQuality.medium,
+                ),
+              ),
+            ],
+            const SizedBox(height: 12),
+            for (final (i, stat) in card.details.indexed) ...[
+              if (i > 0) const Divider(height: 1, color: Color(0xFFE4E4E4)),
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 12),
+                child: Row(
+                  children: [
+                    Icon(stat.icon, color: _brand, size: 20),
+                    const SizedBox(width: 14),
+                    Expanded(
+                      child: Text(
+                        stat.label,
+                        style: _labelStyle.copyWith(
+                          color: const Color(0xFF6B6B6B),
+                        ),
+                      ),
+                    ),
+                    if (stat.dot != null) ...[
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: stat.dot,
+                          shape: BoxShape.circle,
+                        ),
+                        child: const SizedBox.square(dimension: 9),
+                      ),
+                      const SizedBox(width: 7),
+                    ],
+                    Text(stat.value, style: _labelStyle),
+                  ],
+                ),
+              ),
+            ],
+            if (card.note != null) ...[
+              const SizedBox(height: 8),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: _brand.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Text(
+                  card.note!,
+                  style: _labelStyle.copyWith(fontSize: 13, height: 1.45),
+                ),
+              ),
+            ],
+          ],
+        ),
       ),
     );
   }
