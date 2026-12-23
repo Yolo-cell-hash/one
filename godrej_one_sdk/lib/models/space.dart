@@ -65,12 +65,12 @@ class SpaceDevice {
   const SpaceDevice({
     required this.name,
     required this.kind,
+    String? cardTitle,
+    this.place,
     this.image,
     this.icon,
-    this.imageAlignment = Alignment.centerRight,
     this.imageWidthFactor = 0.4,
     this.imageHeightFactor = 0.75,
-    this.highlighted = false,
     List<DeviceStat>? stats,
     this.trailDeviceId,
     this.userCount = 0,
@@ -79,22 +79,24 @@ class SpaceDevice {
     this.lockerStyle = false,
     this.backdrop,
   }) : assert(image != null || icon != null),
+       cardTitle = cardTitle ?? name,
        customStats = stats;
 
   final String name;
+
+  /// The product's name, and where it's fitted, on its card in the room.
+  final String cardTitle;
+  final String? place;
   final DeviceKind kind;
 
-  /// Product shot, drawn on the card's right side…
+  /// Product shot, drawn on the card's right side, at most this much of its
+  /// width and height…
   final String? image;
-  final Alignment imageAlignment;
   final double imageWidthFactor;
   final double imageHeightFactor;
 
   /// …or, for devices without one, a glyph.
   final IconData? icon;
-
-  /// Draws the green "active" outline (e.g. a locked door).
-  final bool highlighted;
 
   /// Id of the matching device in Activity Trail; shows the "Activity
   /// Trail" shortcut on the device page when set.
@@ -217,15 +219,19 @@ class Space {
     required this.id,
     required this.label,
     required this.image,
+    this.thumbnail,
     this.devices = const [],
   });
 
   final String id;
   final String label;
 
-  /// Room photo — cropped into the grid tile, and full-bleed behind the
-  /// room's page and its devices' pages.
+  /// Room photo, full-bleed behind the room's page and its devices' pages.
   final String image;
+
+  /// The photo on the room's card on My Spaces; a room without one isn't
+  /// listed there, but its devices still open from Home and Devices.
+  final String? thumbnail;
   final List<SpaceDevice> devices;
 }
 
@@ -250,19 +256,17 @@ const _iot9Vitals = [
 const List<Space> demoSpaces = [
   Space(
     id: 'entrance',
+    thumbnail: 'images/spaces/entrance_img.png',
     label: 'Entrance',
     image: 'images/entrance.png',
     devices: [
       SpaceDevice(
         name: 'Main Door Lock',
+        cardTitle: 'IoT 9',
+        place: 'Main door',
         kind: DeviceKind.lock,
-        image: 'images/main_door_lock.png',
-        // Bleeds off the bottom-right corner, like the Home tab's lock tile.
-        imageAlignment: Alignment.bottomRight,
-        imageWidthFactor: 0.62,
-        imageHeightFactor: 0.95,
-        highlighted: true,
-        trailDeviceId: 'advantis_iot9',
+        image: 'images/devices/home/iot9.png',
+        trailDeviceId: 'iot9',
         userCount: 6,
         stats: _iot9Vitals,
         infoCards: [
@@ -323,15 +327,19 @@ const List<Space> demoSpaces = [
         name: 'VDP',
         kind: DeviceKind.doorbell,
         comingSoon: true,
-        image: 'images/vdb.png',
-        imageWidthFactor: 0.55,
-        imageHeightFactor: 1,
-        trailDeviceId: 'video_door_bell',
+        place: 'Main door',
+        image: 'images/devices/home/vdb.png',
+        imageHeightFactor: 0.68,
+        trailDeviceId: 'vdb',
       ),
       SpaceDevice(
         name: 'Entrance Camera',
+        cardTitle: 'Eve Pro 4G Bullet',
+        place: 'Main door',
         kind: DeviceKind.camera,
-        icon: Icons.videocam_outlined,
+        image: 'images/devices/home/eve_pro_4g_bullet.png',
+        imageHeightFactor: 0.55,
+        trailDeviceId: 'eve_bullet',
       ),
       SpaceDevice(
         name: 'Foyer Lights',
@@ -347,14 +355,14 @@ const List<Space> demoSpaces = [
   ),
   Space(
     id: 'living_room',
-    label: 'Living Room',
+    thumbnail: 'images/spaces/living_room_img.png',
+    label: 'Living room',
     image: 'images/living_room.png',
     devices: [
       SpaceDevice(
         name: 'Ceiling Lights',
         kind: DeviceKind.light,
         icon: Icons.light_outlined,
-        highlighted: true,
       ),
       SpaceDevice(name: 'Smart TV', kind: DeviceKind.appliance, icon: Icons.tv),
       SpaceDevice(
@@ -381,6 +389,7 @@ const List<Space> demoSpaces = [
   ),
   Space(
     id: 'dining',
+    thumbnail: 'images/spaces/dining_img.png',
     label: 'Dining',
     image: 'images/dining.png',
     devices: [
@@ -388,7 +397,6 @@ const List<Space> demoSpaces = [
         name: 'Pendant Lights',
         kind: DeviceKind.light,
         icon: Icons.light_outlined,
-        highlighted: true,
       ),
       SpaceDevice(
         name: 'Air Purifier',
@@ -414,6 +422,7 @@ const List<Space> demoSpaces = [
   ),
   Space(
     id: 'kitchen',
+    thumbnail: 'images/spaces/kitchen_img.png',
     label: 'Kitchen',
     image: 'images/kitchen.png',
     devices: [
@@ -421,7 +430,6 @@ const List<Space> demoSpaces = [
         name: 'Refrigerator',
         kind: DeviceKind.appliance,
         icon: Icons.kitchen_outlined,
-        highlighted: true,
         stats: [
           DeviceStat(
             label: 'Status',
@@ -443,28 +451,30 @@ const List<Space> demoSpaces = [
   ),
   Space(
     id: 'master_bedroom',
-    label: 'Master Bedroom',
+    thumbnail: 'images/spaces/master_bedroom_img.png',
+    label: 'Master bedroom',
     image: 'images/master_bedroom.png',
     devices: [
       SpaceDevice(
         name: 'NX Pro',
         kind: DeviceKind.lock,
-        image: 'images/devices/nx_pro.png',
-        imageWidthFactor: 0.5,
-        imageHeightFactor: 0.55,
-        highlighted: true,
+        place: 'Wardrobe',
+        image: 'images/devices/home/nx_pro.png',
+        imageWidthFactor: 0.46,
+        imageHeightFactor: 0.5,
         userCount: 4,
+        trailDeviceId: 'nx_pro',
         lockerStyle: true,
         backdrop: 'images/nx_pro_wardrobe.jpg',
       ),
       SpaceDevice(
         name: 'Wardrobe Lock',
+        cardTitle: 'Astron',
+        place: 'Wardrobe',
         kind: DeviceKind.lock,
-        image: 'images/devices/astron_rion.png',
-        imageWidthFactor: 0.32,
+        image: 'images/devices/home/astron.png',
         imageHeightFactor: 0.6,
-        highlighted: true,
-        trailDeviceId: 'astron_rion',
+        trailDeviceId: 'astron',
         userCount: 2,
       ),
       SpaceDevice(
@@ -486,6 +496,7 @@ const List<Space> demoSpaces = [
   ),
   Space(
     id: 'balcony',
+    thumbnail: 'images/spaces/balcony_img.png',
     label: 'Balcony',
     image: 'images/balcony.png',
     devices: [
@@ -498,24 +509,20 @@ const List<Space> demoSpaces = [
         name: 'Garden Lights',
         kind: DeviceKind.light,
         icon: Icons.light_outlined,
-        highlighted: true,
       ),
     ],
   ),
   Space(
     id: 'back_door',
-    label: 'Back Door',
+    label: 'Back door',
     image: 'images/entrance.png',
     devices: [
       SpaceDevice(
         name: 'GSL D1',
         kind: DeviceKind.lock,
-        image: 'images/devices/gsl_d1.png',
-        imageAlignment: Alignment.bottomRight,
-        imageWidthFactor: 0.5,
-        imageHeightFactor: 0.95,
-        highlighted: true,
-        trailDeviceId: 'advantis_gsl_d1',
+        place: 'Back door',
+        image: 'images/devices/home/gsl_d1.png',
+        trailDeviceId: 'gsl_d1',
         userCount: 4,
         infoCards: [
           DeviceInfoCard(
@@ -583,9 +590,26 @@ const List<Space> demoSpaces = [
       SpaceDevice(
         name: 'Eve Pro 4G Mini-PT',
         kind: DeviceKind.camera,
-        image: 'images/devices/eve_pro_4g_mini_pt.png',
-        imageWidthFactor: 0.45,
-        imageHeightFactor: 0.9,
+        place: 'Back door',
+        image: 'images/devices/home/eve_pro_4g_mini_pt.png',
+        imageHeightFactor: 0.6,
+        trailDeviceId: 'eve_mini_pt',
+      ),
+    ],
+  ),
+  Space(
+    id: 'kids_bedroom',
+    label: 'Kids bedroom',
+    image: 'images/master_bedroom.png',
+    devices: [
+      SpaceDevice(
+        name: 'Rion',
+        place: 'Wardrobe',
+        kind: DeviceKind.lock,
+        image: 'images/devices/home/rion.png',
+        imageHeightFactor: 0.6,
+        trailDeviceId: 'rion',
+        userCount: 2,
       ),
     ],
   ),

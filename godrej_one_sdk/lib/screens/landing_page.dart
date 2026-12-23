@@ -114,10 +114,6 @@ class _LandingPageState extends State<LandingPage>
     super.didChangeDependencies();
     if (_imagesCached) return;
     _imagesCached = true;
-    precacheImage(
-      const AssetImage('images/home_screen_bg.png', package: 'godrej_one_sdk'),
-      context,
-    );
     for (final space in demoSpaces.where((s) => s.id == 'entrance')) {
       precacheImage(
         AssetImage(space.image, package: 'godrej_one_sdk'),
@@ -275,6 +271,7 @@ class _LandingPageState extends State<LandingPage>
             avatarKey: _avatarKey,
             locality: store.property.locality,
             propertiesOpen: _propertiesOpen,
+            avatarLifted: _launching,
             onAvatarTap: _openProfile,
             onPropertyTap: _toggleProperties,
           ),

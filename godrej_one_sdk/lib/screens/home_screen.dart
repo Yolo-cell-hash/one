@@ -12,24 +12,25 @@ import 'package:godrej_one_sdk/epadlock/padlock_controller.dart';
 import 'package:godrej_one_sdk/models/home_device.dart';
 import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
+import 'package:godrej_one_sdk/screens/add_devices_screen.dart';
 import 'package:godrej_one_sdk/screens/epadlock/padlock_screen.dart';
 import 'package:godrej_one_sdk/screens/property_screen.dart';
 import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/action_card.dart';
 import 'package:godrej_one_sdk/widgets/app_dialogs.dart';
-import 'package:godrej_one_sdk/widgets/profile_widgets.dart';
+import 'package:godrej_one_sdk/widgets/gia_orb.dart';
+import 'package:godrej_one_sdk/widgets/greeting_header.dart';
+import 'package:godrej_one_sdk/widgets/soft_tile.dart';
+import 'package:godrej_one_sdk/widgets/tab_navigator.dart';
 import 'package:godrej_one_sdk/widgets/user_circle_avatar_onboarding.dart';
 
 const _brand = Color(0xFF810055);
-const _card = Color(0xFFF5F5F5);
-const _sheet = Color(0xFFFAFAFA);
 const _online = Color(0xFF2FC52F);
 const _warning = Color(0xFFF2CB2E);
 const _offline = Color(0xFFEF4444);
 const _notifyAmber = Color(0xFFE99A07);
 const _removeRed = Color(0xFFFF3B30);
-const _headerButton = Color(0xFFE9C4DC);
 
 const _text = TextStyle(
   fontFamily: 'GEG',
@@ -49,9 +50,6 @@ class HomeScreen extends StatefulWidget {
 }
 
 class _HomeScreenState extends State<HomeScreen> {
-  /// Devices removed with "Remove Device" this session.
-  final _removed = <String>{};
-
   final _list = ScrollController();
   final _banner = PageController();
   final _listKey = GlobalKey();
@@ -76,7 +74,7 @@ class _HomeScreenState extends State<HomeScreen> {
   /// Every device still on the account, under the name the resident gave it.
   List<HomeDevice> _devices(ProfileStore store) => [
     for (final device in HomeDevice.demo)
-      if (!_removed.contains(device.id))
+      if (!store.isRemoved(device.id))
         device.renamed(store.deviceName(device.id) ?? device.name),
   ];
 
@@ -258,7 +256,7 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
     if (remove != true || !mounted) return;
-    setState(() => _removed.add(device.id));
+    context.read<ProfileStore>().removeDevice(device.id);
     showElegantToast(context, '${device.name} removed');
   }
 
@@ -289,7 +287,11 @@ class _HomeScreenState extends State<HomeScreen> {
     final barHeight = (w * 0.19).clamp(66.0, 84.0);
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
+    final onHome = context.select<BottomBarProvider, bool>(
+      (bar) => bar.selectedId == TabNavigator.homeTabId,
+    );
     final store = context.watch<ProfileStore>();
+    final city = store.property.location.split(',').last.trim();
     final devices = _devices(store);
     context.watch<PadlockController>();
     final shown = _arranging
@@ -303,65 +305,95 @@ class _HomeScreenState extends State<HomeScreen> {
       onPopInvokedWithResult: (didPop, _) {
         if (!didPop && _arranging) _finishArranging();
       },
-      child: ColoredBox(
-        color: _brand,
-        child: Column(
-          children: [
-            Padding(
-              padding: EdgeInsets.fromLTRB(16, media.padding.top + 26, 20, 26),
-              child: const _Header(),
+      child: BrandSheetPage(
+        header: GreetingHeader(
+          subtitle: '$city Home',
+          actions: [
+            HeaderButton(
+              label: 'Properties',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(builder: (_) => const PropertyScreen()),
+              ),
+              child: Image.asset(
+                'images/home_3d.png',
+                package: 'godrej_one_sdk',
+                height: 20,
+                filterQuality: FilterQuality.medium,
+              ),
             ),
-            Expanded(
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(28),
+            HeaderButton(
+              label: 'Settings',
+              onTap: () => showElegantToast(context, 'Settings coming soon'),
+              child: const Icon(
+                Icons.settings_outlined,
+                color: _brand,
+                size: 22,
+              ),
+            ),
+          ],
+        ),
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ListView(
+                key: _listKey,
+                controller: _list,
+                padding: EdgeInsets.fromLTRB(
+                  17,
+                  18,
+                  17,
+                  // Room to scroll a card in the right column clear of Gia.
+                  listBottom + (shown.length.isOdd ? GiaButton.size + 8 : 0),
                 ),
-                child: ColoredBox(
-                  // Not pure white, so the cards' shadows read against it.
-                  color: _sheet,
-                  child: ListView(
-                    key: _listKey,
-                    controller: _list,
-                    padding: EdgeInsets.fromLTRB(17, 18, 17, listBottom),
-                    children: [
-                      AnimatedSwitcher(
-                        duration: const Duration(milliseconds: 220),
-                        child: _arranging
-                            ? _ArrangeBar(onDone: _finishArranging)
-                            : _StatusBanner(
-                                pages: _bannerPages(devices),
-                                controller: _banner,
-                              ),
-                      ),
-                      const SizedBox(height: 18),
-                      _DeviceGrid(
-                        items: shown,
-                        arranging: _arranging,
-                        onTap: _onCardTap,
-                        onLongPress: _showActions,
-                        onHover: _moveCard,
-                        onDragMoved: (global) =>
-                            _onDragMoved(global, listBottom),
-                        onDragEnded: _stopEdgeScroll,
-                      ),
-                      if (store.hiddenCount > 0 && !_arranging)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 14),
-                          child: Center(
-                            child: TextButton(
-                              onPressed: store.showHiddenDevices,
-                              style: TextButton.styleFrom(
-                                foregroundColor: _brand,
-                              ),
-                              child: Text(
-                                'Show hidden devices (${store.hiddenCount})',
-                                style: _text.copyWith(fontSize: 14),
-                              ),
-                            ),
+                children: [
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 220),
+                    child: _arranging
+                        ? _ArrangeBar(onDone: _finishArranging)
+                        : _StatusBanner(
+                            pages: _bannerPages(devices),
+                            controller: _banner,
+                          ),
+                  ),
+                  const SizedBox(height: 18),
+                  _DeviceGrid(
+                    items: shown,
+                    arranging: _arranging,
+                    onTap: _onCardTap,
+                    onLongPress: _showActions,
+                    onHover: _moveCard,
+                    onDragMoved: (global) => _onDragMoved(global, listBottom),
+                    onDragEnded: _stopEdgeScroll,
+                  ),
+                  if (store.hiddenCount > 0 && !_arranging)
+                    Padding(
+                      padding: const EdgeInsets.only(top: 14),
+                      child: Center(
+                        child: TextButton(
+                          onPressed: store.showHiddenDevices,
+                          style: TextButton.styleFrom(foregroundColor: _brand),
+                          child: Text(
+                            'Show hidden devices (${store.hiddenCount})',
+                            style: _text.copyWith(fontSize: 14),
                           ),
                         ),
-                    ],
-                  ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            // Gia floats over the cards, out of the way while they're being
+            // rearranged. Her pulse rests while another tab is showing.
+            Positioned(
+              right: 20,
+              bottom: barHeight + media.padding.bottom + gap * 1.4,
+              child: AnimatedScale(
+                scale: _arranging ? 0 : 1,
+                duration: const Duration(milliseconds: 220),
+                curve: Curves.easeOutCubic,
+                child: TickerMode(
+                  enabled: onHome && !_arranging,
+                  child: const GiaButton(),
                 ),
               ),
             ),
@@ -445,87 +477,6 @@ Color _healthColor(DeviceHealth health) => switch (health) {
   DeviceHealth.offline => _offline,
 };
 
-class _Header extends StatelessWidget {
-  const _Header();
-
-  @override
-  Widget build(BuildContext context) {
-    final store = context.watch<ProfileStore>();
-    final city = store.property.location.split(',').last.trim();
-    return Row(
-      children: [
-        const ProfileAvatar(size: 48),
-        const SizedBox(width: 22),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Hey ${store.user.name}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _text.copyWith(fontSize: 19, color: Colors.white),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                '$city Home',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: _text.copyWith(fontSize: 13.5, color: Colors.white),
-              ),
-            ],
-          ),
-        ),
-        _HeaderButton(
-          label: 'Properties',
-          icon: Icons.home_rounded,
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(builder: (_) => const PropertyScreen()),
-          ),
-        ),
-        const SizedBox(width: 10),
-        _HeaderButton(
-          label: 'More',
-          icon: Icons.more_vert_rounded,
-          onTap: () => showElegantToast(context, 'Coming soon'),
-        ),
-      ],
-    );
-  }
-}
-
-class _HeaderButton extends StatelessWidget {
-  const _HeaderButton({
-    required this.label,
-    required this.icon,
-    required this.onTap,
-  });
-
-  final String label;
-  final IconData icon;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return Semantics(
-      button: true,
-      label: label,
-      child: GestureDetector(
-        onTap: onTap,
-        child: Container(
-          width: 34,
-          height: 34,
-          decoration: const BoxDecoration(
-            color: _headerButton,
-            shape: BoxShape.circle,
-          ),
-          child: Icon(icon, color: _brand, size: 20),
-        ),
-      ),
-    );
-  }
-}
-
 /// One page of the Home banner: a message in a pill outlined in [color].
 class _BannerPage {
   const _BannerPage(this.text, this.color, {this.deviceId});
@@ -602,7 +553,7 @@ class _StatusBannerState extends State<_StatusBanner> {
   }
 }
 
-/// Two columns of Home's cards, then "Add Devices" and "Add Widgets".
+/// Two columns of Home's cards, then "Add Devices".
 /// While [arranging], the cards wiggle and can be dragged to new places.
 class _DeviceGrid extends StatelessWidget {
   const _DeviceGrid({
@@ -645,23 +596,20 @@ class _DeviceGrid extends StatelessWidget {
           )
         else
           const _PadlockCard(key: ValueKey(_padlockCardId)),
-      for (final add in [
-        _AddCard(
-          title: 'Add Devices',
-          icon: Icons.workspaces_filled,
-          onTap: () => context.read<BottomBarProvider>().selectById('devices'),
+      AnimatedOpacity(
+        opacity: arranging ? 0.4 : 1,
+        duration: const Duration(milliseconds: 200),
+        child: IgnorePointer(
+          ignoring: arranging,
+          child: _AddCard(
+            title: 'Add Devices',
+            icon: Icons.workspaces_filled,
+            onTap: () => Navigator.of(context).push(
+              MaterialPageRoute<void>(builder: (_) => const AddDevicesPage()),
+            ),
+          ),
         ),
-        _AddCard(
-          title: 'Add Widgets',
-          icon: Icons.dashboard_customize_rounded,
-          onTap: () => showElegantToast(context, 'More widgets coming soon'),
-        ),
-      ])
-        AnimatedOpacity(
-          opacity: arranging ? 0.4 : 1,
-          duration: const Duration(milliseconds: 200),
-          child: IgnorePointer(ignoring: arranging, child: add),
-        ),
+      ),
     ];
     // One parent for every card, so a card moved to another row keeps its
     // state — including a drag in progress.
@@ -740,7 +688,7 @@ class _ArrangeTileState extends State<_ArrangeTile>
             scale: 1.06,
             child: Material(
               type: MaterialType.transparency,
-              child: _Tile(
+              child: SoftTile(
                 color: const Color(0xFFF8F8F8),
                 lifted: true,
                 child: _content(),
@@ -764,9 +712,9 @@ class _ArrangeTileState extends State<_ArrangeTile>
             onDragCompleted: widget.onDragEnded,
             onDraggableCanceled: (_, _) => widget.onDragEnded(),
             childWhenDragging: Container(
-              height: _Tile.height,
+              height: SoftTile.defaultHeight,
               decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(_tileRadius),
+                borderRadius: BorderRadius.circular(SoftTile.radius),
                 color: _brand.withValues(alpha: 0.04),
                 border: Border.all(
                   color: _brand.withValues(alpha: 0.25),
@@ -780,97 +728,11 @@ class _ArrangeTileState extends State<_ArrangeTile>
                 angle: (_wiggle.value - 0.5) * 2 * (math.pi / 260),
                 child: child,
               ),
-              child: _Tile(child: _content()),
+              child: SoftTile(child: _content()),
             ),
           ),
         );
       },
-    );
-  }
-}
-
-const _tileRadius = 26.0;
-
-/// The soft grey card all Home tiles share: its [_TileShadow] and
-/// [_TileSurface] together.
-class _Tile extends StatelessWidget {
-  const _Tile({required this.child, this.color = _card, this.lifted = false});
-
-  final Widget child;
-  final Color color;
-
-  /// A stronger shadow, for the card raised over the long-press menu.
-  final bool lifted;
-
-  static const height = 114.0;
-
-  @override
-  Widget build(BuildContext context) {
-    return _TileShadow(
-      lifted: lifted,
-      child: _TileSurface(color: color, child: child),
-    );
-  }
-}
-
-/// The card's glass face: a white rim and a fill that brightens toward the
-/// bottom edge.
-class _TileSurface extends StatelessWidget {
-  const _TileSurface({required this.child, this.color = _card});
-
-  final Widget child;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      height: _Tile.height,
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(_tileRadius),
-        border: Border.all(color: Colors.white, width: 1.2),
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [color, color, Color.lerp(color, Colors.white, 0.6)!],
-          stops: const [0, 0.82, 1],
-        ),
-      ),
-      child: child,
-    );
-  }
-}
-
-/// The card's shadow, kept apart from its face so a card that grows into
-/// its page can be clipped without clipping the shadow away.
-class _TileShadow extends StatelessWidget {
-  const _TileShadow({super.key, required this.child, this.lifted = false});
-
-  final Widget child;
-  final bool lifted;
-
-  @override
-  Widget build(BuildContext context) {
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(_tileRadius),
-        // Fitted to the design's measured shadow: dark right under the
-        // card, a soft grey band below it, and little to the sides.
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: lifted ? 0.12 : 0.08),
-            blurRadius: lifted ? 12 : 8,
-            spreadRadius: -1,
-            offset: Offset(0, lifted ? 6 : 4),
-          ),
-          BoxShadow(
-            color: Colors.black.withValues(alpha: lifted ? 0.16 : 0.11),
-            blurRadius: lifted ? 32 : 24,
-            spreadRadius: -8,
-            offset: Offset(0, lifted ? 22 : 16),
-          ),
-        ],
-      ),
-      child: child,
     );
   }
 }
@@ -899,14 +761,14 @@ class _DeviceCardState extends State<_DeviceCard> {
     final device = widget.device;
     // An offline device can't be opened; its card says so instead.
     final page = device.health == DeviceHealth.offline ? null : device.page;
-    final face = _TileSurface(child: DeviceCardContent(device: device));
+    final face = SoftTileSurface(child: DeviceCardContent(device: device));
 
     return Semantics(
       button: true,
       label: '${device.name}, ${device.location}',
       onLongPressHint: 'Device options',
       excludeSemantics: true,
-      child: _TileShadow(
+      child: SoftTileShadow(
         key: _key,
         child: page == null
             ? GestureDetector(
@@ -922,10 +784,12 @@ class _DeviceCardState extends State<_DeviceCard> {
                 transitionDuration: const Duration(milliseconds: 480),
                 closedElevation: 0,
                 openElevation: 0,
-                closedColor: _card,
-                openColor: _card,
+                closedColor: SoftTile.fill,
+                openColor: SoftTile.fill,
                 closedShape: const RoundedRectangleBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(_tileRadius)),
+                  borderRadius: BorderRadius.all(
+                    Radius.circular(SoftTile.radius),
+                  ),
                 ),
                 closedBuilder: (_, open) => GestureDetector(
                   onTap: open,
@@ -942,7 +806,7 @@ class _DeviceCardState extends State<_DeviceCard> {
   }
 }
 
-/// A device card's name, location, status dot and product shot.
+/// A device card's name, location and product shot.
 class DeviceCardContent extends StatelessWidget {
   const DeviceCardContent({super.key, required this.device});
 
@@ -983,25 +847,12 @@ class DeviceCardContent extends StatelessWidget {
             ],
           ),
         ),
-        Positioned(
-          left: 14,
-          bottom: 20,
-          child: Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: _healthColor(device.health),
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
       ],
     );
   }
 }
 
-/// The paired E-Padlock, which opens its own page. Its dot is yellow while
-/// the lock has no admin fingerprint, as any finger then opens it.
+/// The paired E-Padlock, which opens its own page.
 class _PadlockCard extends StatelessWidget {
   const _PadlockCard({super.key});
 
@@ -1016,13 +867,13 @@ class _PadlockCard extends StatelessWidget {
         onTap: () => Navigator.of(
           context,
         ).push(MaterialPageRoute<void>(builder: (_) => const PadlockScreen())),
-        child: const _Tile(child: _PadlockCardContent()),
+        child: const SoftTile(child: _PadlockCardContent()),
       ),
     );
   }
 }
 
-/// The E-Padlock card's name, label, health dot and lock glyph.
+/// The E-Padlock card's name, label and lock glyph.
 class _PadlockCardContent extends StatelessWidget {
   const _PadlockCardContent();
 
@@ -1031,9 +882,6 @@ class _PadlockCardContent extends StatelessWidget {
     final padlock = context.watch<PadlockController>();
     final lock = padlock.lock;
     if (lock == null) return const SizedBox.shrink();
-    final health = padlock.adminEnrolled
-        ? DeviceHealth.ok
-        : DeviceHealth.warning;
     return Stack(
       children: [
         Positioned(
@@ -1069,18 +917,6 @@ class _PadlockCardContent extends StatelessWidget {
             ],
           ),
         ),
-        Positioned(
-          left: 14,
-          bottom: 20,
-          child: Container(
-            width: 10,
-            height: 10,
-            decoration: BoxDecoration(
-              color: _healthColor(health),
-              shape: BoxShape.circle,
-            ),
-          ),
-        ),
       ],
     );
   }
@@ -1105,7 +941,7 @@ class _AddCard extends StatelessWidget {
       excludeSemantics: true,
       child: GestureDetector(
         onTap: onTap,
-        child: _Tile(
+        child: SoftTile(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(13, 16, 13, 16),
             child: Column(
@@ -1197,7 +1033,7 @@ class _DeviceActionsRoute extends PopupRoute<_DeviceAction> {
               // take its defaults from.
               child: Material(
                 type: MaterialType.transparency,
-                child: _Tile(
+                child: SoftTile(
                   color: const Color(0xFFF8F8F8),
                   lifted: true,
                   child: DeviceCardContent(device: device),

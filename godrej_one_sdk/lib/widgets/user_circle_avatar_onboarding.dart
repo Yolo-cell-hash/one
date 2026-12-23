@@ -30,7 +30,18 @@ class UserCircleAvatarOnboarding extends StatelessWidget {
         child: Stack(
           clipBehavior: Clip.none,
           children: [
-            CircleAvatar(radius: radius, backgroundImage: image),
+            // Not a CircleAvatar: that animates its own size, so a photo
+            // growing frame by frame (the landing's flight into the sky)
+            // would trail behind its ring.
+            SizedBox.square(
+              dimension: radius * 2,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  image: DecorationImage(image: image, fit: BoxFit.cover),
+                ),
+              ),
+            ),
             Positioned.fill(
               left: -1,
               top: -1,

@@ -3,13 +3,14 @@ import 'dart:ui' show ImageFilter;
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:godrej_one_sdk/models/trail_device.dart';
+import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
-import 'package:godrej_one_sdk/screens/account/device_pages.dart';
 import 'package:godrej_one_sdk/screens/account/info_pages.dart';
 import 'package:godrej_one_sdk/screens/account/manage_properties_screen.dart';
 import 'package:godrej_one_sdk/screens/account/personal_information_screen.dart';
 import 'package:godrej_one_sdk/screens/account/voice_assistant_screen.dart';
+import 'package:godrej_one_sdk/screens/assistant_screen.dart';
+import 'package:godrej_one_sdk/service/account_devices.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/action_card.dart';
 import 'package:godrej_one_sdk/widgets/profile_widgets.dart';
@@ -43,6 +44,9 @@ class _ProfilePage extends StatelessWidget {
 
   void _push(BuildContext context, Widget page) =>
       Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => page));
+
+  void _openDevices(BuildContext context) =>
+      context.read<BottomBarProvider>().selectRoot('devices');
 
   void _signOut(BuildContext context) =>
       Navigator.of(context, rootNavigator: true).popUntil((r) => r.isFirst);
@@ -93,7 +97,7 @@ class _ProfilePage extends StatelessWidget {
             _ProfileHeader(
               onProperties: () =>
                   _push(context, const ManagePropertiesScreen()),
-              onDevices: () => _push(context, const DevicesScreen()),
+              onDevices: () => _openDevices(context),
             ),
             _Section(
               label: 'Account',
@@ -120,14 +124,9 @@ class _ProfilePage extends StatelessWidget {
                   onTap: () => _push(context, const ManagePropertiesScreen()),
                 ),
                 _Row(
-                  icon: const _Glyph(Icons.sensor_door_rounded),
-                  label: 'Manage Locks',
-                  onTap: () => _push(context, const ManageLocksScreen()),
-                ),
-                _Row(
                   icon: const _Glyph(Icons.workspaces_filled),
-                  label: 'Devices',
-                  onTap: () => _push(context, const DevicesScreen()),
+                  label: 'Manage Devices',
+                  onTap: () => _openDevices(context),
                 ),
               ],
             ),
@@ -155,7 +154,7 @@ class _ProfilePage extends StatelessWidget {
                 _Row(
                   icon: const _Glyph(Icons.support_agent_rounded),
                   label: 'Support',
-                  onTap: () => _push(context, const SupportScreen()),
+                  onTap: () => openAssistant(context),
                 ),
                 _Row(
                   icon: const _Glyph(Icons.policy_rounded),
@@ -253,7 +252,7 @@ class _ProfileHeader extends StatelessWidget {
                             onTap: onProperties,
                           ),
                           _Stat(
-                            count: demoTrailDevices.length,
+                            count: watchAccountDevices(context).length,
                             label: 'Devices',
                             onTap: onDevices,
                           ),

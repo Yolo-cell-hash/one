@@ -10,21 +10,12 @@ import 'package:godrej_one_sdk/widgets/action_card.dart';
 import 'package:godrej_one_sdk/widgets/device_catalog_page.dart';
 import 'package:godrej_one_sdk/widgets/screen_header.dart';
 import 'package:godrej_one_sdk/widgets/search_bar_widget.dart';
-import 'package:godrej_one_sdk/widgets/tab_navigator.dart';
 
-/// The "Add Devices" tab: pick a device brand to pair, or scan for one.
-/// "Add" on Godrej Device opens the Godrej Devices list inside the tab.
-class AddDevicesScreen extends StatelessWidget {
-  const AddDevicesScreen({super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return const TabNavigator(tabId: 'devices', root: _AddDevicePage());
-  }
-}
-
-class _AddDevicePage extends StatelessWidget {
-  const _AddDevicePage();
+/// "Add device", opened from Home and from the Devices tab: pick a device
+/// brand to pair, or scan for one. "Add" on Godrej Device opens the Godrej
+/// Devices list.
+class AddDevicesPage extends StatelessWidget {
+  const AddDevicesPage({super.key});
 
   void _openGodrejDevices(BuildContext context) {
     Navigator.of(context).push(

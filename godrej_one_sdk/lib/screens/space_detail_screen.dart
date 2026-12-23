@@ -1,16 +1,20 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:godrej_one_sdk/models/space.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/device_control_panel.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
 import 'package:godrej_one_sdk/widgets/greeting_header.dart';
-import 'package:godrej_one_sdk/widgets/home_camera_widgets.dart';
 
 const _brand = Color(0xFF810055);
 const _onBorder = Color(0xFF8DFC63);
-const _onlineDot = Color(0xFF3FBF3F);
-const _offlineDot = Color(0xFFBDBDBD);
+
+const _cardText = TextStyle(
+  color: _brand,
+  fontFamily: 'GEG',
+  package: 'godrej_one_sdk',
+);
 
 /// One room's page: its photo full-bleed behind everything, the room's name
 /// and device count, a master switch, and a swipeable row of its devices.
@@ -147,19 +151,20 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
               children: [
                 GreetingHeader(
                   subtitle: 'Your space',
-                  trailing: Row(
-                    children: [
-                      CameraButton(
-                        onTap: () =>
-                            showElegantToast(context, 'Cameras coming soon'),
+                  bottom: 12,
+                  actions: [
+                    HeaderButton(
+                      label: 'Cameras',
+                      color: Colors.white.withValues(alpha: 0.8),
+                      onTap: () =>
+                          showElegantToast(context, 'Cameras coming soon'),
+                      child: SvgPicture.asset(
+                        'images/svgs/camera.svg',
+                        package: 'godrej_one_sdk',
+                        width: 21,
                       ),
-                      const SizedBox(width: 14),
-                      _HeaderButton(
-                        image: 'images/chevron.png',
-                        onTap: () => showElegantToast(context, 'Coming soon'),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
                 // Same backdrop and header either way — only this part swaps
                 // between the room overview and the selected device's
@@ -188,6 +193,9 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
                     child: device == null
                         ? Column(
                             key: const ValueKey('overview'),
+                            // Only as tall as its content, so the switcher
+                            // can sit it at the foot of the page.
+                            mainAxisSize: MainAxisSize.min,
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Padding(
@@ -265,13 +273,13 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
                                   clipBehavior: Clip.none,
                                   itemCount: count + 1,
                                   separatorBuilder: (_, _) =>
-                                      const SizedBox(width: 12),
+                                      const SizedBox(width: 10),
                                   itemBuilder: (context, i) => i == 0
                                       ? _AddDeviceCard(height: cardHeight)
                                       : _DeviceCard(
                                           device: space.devices[i - 1],
                                           height: cardHeight,
-                                          width: cardHeight * 1.26,
+                                          width: cardHeight * 1.45,
                                           isOn: _isOn,
                                           onTap: () {
                                             final tapped = space.devices[i - 1];
@@ -301,26 +309,6 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
             ),
           ],
         ),
-      ),
-    );
-  }
-}
-
-class _HeaderButton extends StatelessWidget {
-  const _HeaderButton({required this.image, required this.onTap});
-
-  final String image;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Image.asset(
-        image,
-        package: 'godrej_one_sdk',
-        width: 34,
-        height: 34,
       ),
     );
   }
@@ -356,8 +344,7 @@ class _DeviceCard extends StatelessWidget {
   final double height, width;
   final VoidCallback onTap;
 
-  /// The room's master switch — off greys every status dot and drops the
-  /// green highlight.
+  /// The room's master switch — off fades the devices.
   final bool isOn;
 
   @override
@@ -368,68 +355,61 @@ class _DeviceCard extends StatelessWidget {
       width: width,
       height: height,
       padding: EdgeInsets.zero,
-      borderExists: isOn && device.highlighted,
-      borderColor: _onBorder,
       onTap: onTap,
-      child: Stack(
-        children: [
-          if (image != null)
-            Positioned.fill(
-              child: Align(
-                alignment: device.imageAlignment,
-                child: FractionallySizedBox(
-                  widthFactor: device.imageWidthFactor,
-                  heightFactor: device.imageHeightFactor,
-                  child: Image.asset(
-                    image,
-                    package: 'godrej_one_sdk',
-                    fit: BoxFit.contain,
-                    alignment: device.imageAlignment,
-                  ),
-                ),
-              ),
-            )
-          else
+      child: AnimatedOpacity(
+        opacity: isOn ? 1 : 0.45,
+        duration: const Duration(milliseconds: 200),
+        child: Stack(
+          children: [
             Positioned(
-              right: 14,
-              bottom: 14,
-              child: Icon(
-                device.icon,
-                size: 38,
-                color: _brand.withValues(alpha: isOn ? 1 : 0.4),
+              right: 16,
+              top: 0,
+              bottom: 0,
+              child: image != null
+                  ? Align(
+                      alignment: Alignment.centerRight,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: width * device.imageWidthFactor,
+                          maxHeight: height * device.imageHeightFactor,
+                        ),
+                        child: Image.asset(
+                          image,
+                          package: 'godrej_one_sdk',
+                          fit: BoxFit.contain,
+                          alignment: Alignment.centerRight,
+                        ),
+                      ),
+                    )
+                  : Icon(device.icon, size: 40, color: _brand),
+            ),
+            Positioned(
+              left: 15,
+              top: 15,
+              width: width * 0.56,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    device.cardTitle,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: _cardText.copyWith(fontSize: 15.5, height: 1.2),
+                  ),
+                  if (device.place case final place?) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      place,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: _cardText.copyWith(fontSize: 11),
+                    ),
+                  ],
+                ],
               ),
             ),
-          Padding(
-            padding: const EdgeInsets.all(14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  device.name,
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 16,
-                    height: 1.2,
-                    color: _brand,
-                    fontFamily: 'GEG',
-                    package: 'godrej_one_sdk',
-                  ),
-                ),
-                const Spacer(),
-                AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  width: 10,
-                  height: 10,
-                  decoration: BoxDecoration(
-                    color: isOn ? _onlineDot : _offlineDot,
-                    shape: BoxShape.circle,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

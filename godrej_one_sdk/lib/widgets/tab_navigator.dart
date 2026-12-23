@@ -17,10 +17,9 @@ import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 ///   3. only on Home's root page is the pop let through, leaving the shell.
 /// So Home is the anchor — you always pass through it on the way out.
 ///
-/// Tab pages are see-through, sitting on the photo the shell draws behind
-/// them. Flutter's default transition paints a solid surface color behind a
-/// page while it animates, which would hide that photo until the transition
-/// ends — [_transitions] turns the fill off.
+/// Flutter's default transition paints a solid surface color behind a page
+/// while it animates, which would flash between two pages that draw their
+/// own backgrounds — [_transitions] turns the fill off.
 class TabNavigator extends StatefulWidget {
   const TabNavigator({super.key, required this.tabId, required this.root});
 
@@ -52,6 +51,17 @@ class _TabNavigatorState extends State<TabNavigator> {
   /// Whether this tab's navigator has a page above its root to pop.
   bool _nestedCanPop = false;
 
+  /// The last [BottomBarProvider.selectRoot] request acted on.
+  late int _rootRequest;
+
+  @override
+  void initState() {
+    super.initState();
+    _rootRequest = context.read<BottomBarProvider>().rootRequests(widget.tabId);
+  }
+
+  void _popToRoot() => _navigatorKey.currentState?.popUntil((r) => r.isFirst);
+
   bool get _isHome => widget.tabId == TabNavigator.homeTabId;
 
   void _handleBack() {
@@ -68,6 +78,13 @@ class _TabNavigatorState extends State<TabNavigator> {
     final isActiveTab = context.select<BottomBarProvider, bool>(
       (bar) => bar.selectedId == widget.tabId,
     );
+    final rootRequest = context.select<BottomBarProvider, int>(
+      (bar) => bar.rootRequests(widget.tabId),
+    );
+    if (rootRequest != _rootRequest) {
+      _rootRequest = rootRequest;
+      WidgetsBinding.instance.addPostFrameCallback((_) => _popToRoot());
+    }
 
     return PopScope<Object?>(
       canPop: !isActiveTab || (_isHome && !_nestedCanPop),

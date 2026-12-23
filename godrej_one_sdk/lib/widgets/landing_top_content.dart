@@ -25,6 +25,7 @@ class LandingTopContent extends StatelessWidget {
     required this.avatarKey,
     required this.locality,
     this.propertiesOpen = false,
+    this.avatarLifted = false,
     this.onAvatarTap,
     this.onPropertyTap,
   });
@@ -39,6 +40,9 @@ class LandingTopContent extends StatelessWidget {
 
   /// Whether the properties list is open — rings the property button.
   final bool propertiesOpen;
+
+  /// The photo is flying into the sky, so its place here is empty.
+  final bool avatarLifted;
 
   /// Tap on the resident's photo.
   final VoidCallback? onAvatarTap;
@@ -96,6 +100,7 @@ class LandingTopContent extends StatelessWidget {
                 user: user,
                 avatarKey: avatarKey,
                 propertiesOpen: propertiesOpen,
+                avatarLifted: avatarLifted,
                 onAvatarTap: onAvatarTap,
                 onPropertyTap: onPropertyTap,
               ),
@@ -112,6 +117,7 @@ class _ProfileCapsule extends StatelessWidget {
     required this.user,
     required this.avatarKey,
     required this.propertiesOpen,
+    required this.avatarLifted,
     this.onAvatarTap,
     this.onPropertyTap,
   });
@@ -119,6 +125,7 @@ class _ProfileCapsule extends StatelessWidget {
   final OnboardingUser user;
   final GlobalKey avatarKey;
   final bool propertiesOpen;
+  final bool avatarLifted;
   final VoidCallback? onAvatarTap;
   final VoidCallback? onPropertyTap;
 
@@ -142,12 +149,15 @@ class _ProfileCapsule extends StatelessWidget {
       child: Column(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          UserCircleAvatarOnboarding(
-            key: avatarKey,
-            name: user.name,
-            image: photoImage(user.image),
-            selected: true,
-            onTap: onAvatarTap,
+          Opacity(
+            opacity: avatarLifted ? 0 : 1,
+            child: UserCircleAvatarOnboarding(
+              key: avatarKey,
+              name: user.name,
+              image: photoImage(user.image),
+              selected: true,
+              onTap: onAvatarTap,
+            ),
           ),
           Container(
             width: 34,

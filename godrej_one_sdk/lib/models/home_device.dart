@@ -7,15 +7,16 @@ class DevicePage {
   final String deviceName;
 }
 
-/// How a device is doing — the dot on its card.
+/// How a device is doing: whether Home's banner mentions it, and in which
+/// colour.
 enum DeviceHealth {
-  /// Working normally: a green dot.
+  /// Working normally: green.
   ok,
 
-  /// Needs attention soon, e.g. a low battery: a yellow dot.
+  /// Needs attention soon, e.g. a low battery: yellow.
   warning,
 
-  /// Can't be reached: a red dot.
+  /// Can't be reached, so its page doesn't open: red.
   offline,
 }
 
@@ -58,7 +59,7 @@ class HomeDevice {
   final String? alert;
 
   /// How urgent [alert] is — its banner's border colour. Defaults to
-  /// [health]; set when the alert is more pressing than the card's dot.
+  /// [health]; set when the alert is more pressing than that.
   final DeviceHealth? alertLevel;
 
   DeviceHealth get alertSeverity => alertLevel ?? health;
@@ -152,6 +153,7 @@ class HomeDevice {
       imageTop: 27,
       imageRight: 19,
       imageHeight: 61,
+      page: DevicePage('master_bedroom', 'Wardrobe Lock'),
       health: DeviceHealth.offline,
       alert: '{name} is offline. Check its batteries',
     ),
@@ -163,6 +165,7 @@ class HomeDevice {
       imageTop: 29,
       imageRight: 20,
       imageHeight: 57,
+      page: DevicePage('kids_bedroom', 'Rion'),
     ),
   ];
 }

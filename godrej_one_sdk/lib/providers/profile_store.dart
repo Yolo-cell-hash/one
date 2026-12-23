@@ -55,6 +55,16 @@ class ProfileStore extends ChangeNotifier {
     _save();
   }
 
+  /// Devices taken off the account, for this session.
+  Set<String> _removedDevices = {};
+
+  bool isRemoved(String id) => _removedDevices.contains(id);
+
+  void removeDevice(String id) {
+    _removedDevices = {..._removedDevices, id};
+    notifyListeners();
+  }
+
   String? deviceName(String id) => _deviceNames[id];
   bool isHidden(String id) => _hiddenDevices.contains(id);
   int get hiddenCount => _hiddenDevices.length;

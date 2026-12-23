@@ -2,11 +2,12 @@ import 'package:flutter/material.dart';
 
 import 'package:godrej_one_sdk/models/trail_device.dart';
 import 'package:godrej_one_sdk/widgets/screen_header.dart';
+import 'package:godrej_one_sdk/widgets/trail_widgets.dart';
 
 /// One device's activity trail: a summary card for the device, then every
-/// event it logged — who, how, and when.
+/// event it logged, by date — who, how, and when.
 ///
-/// Pushed onto the Activity Trails tab's own navigator, so the shell's
+/// Pushed onto the current tab's own navigator, so the shell's
 /// bottom bar stays in place above it.
 class DeviceActivityScreen extends StatelessWidget {
   const DeviceActivityScreen({super.key, required this.device});
@@ -22,6 +23,8 @@ class DeviceActivityScreen extends StatelessWidget {
     final barHeight = (w * 0.19).clamp(66.0, 84.0);
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
+    final entries = trailOf([device], DateTime.now());
+
     return Material(
       color: Colors.white,
       child: Column(
@@ -35,12 +38,18 @@ class DeviceActivityScreen extends StatelessWidget {
               ),
               children: [
                 _DeviceSummaryCard(device: device),
-                const SizedBox(height: 22),
-                if (device.events.isEmpty)
-                  const _NoActivity()
-                else
-                  for (final event in device.events)
-                    _TrailEventRow(location: device.location, event: event),
+                const SizedBox(height: 12),
+                if (entries.isEmpty) const TrailEmpty('No activity yet'),
+                for (final (i, entry) in entries.indexed) ...[
+                  if (i == 0 ||
+                      !DateUtils.isSameDay(entries[i - 1].at, entry.at))
+                    TrailDateHeading(entry.at),
+                  TrailEventRow(
+                    title: entry.event.actor,
+                    detail: '${device.location} | ${entry.event.action}',
+                    time: entry.event.formattedTime,
+                  ),
+                ],
               ],
             ),
           ),
@@ -75,15 +84,7 @@ class _DeviceSummaryCard extends StatelessWidget {
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          SizedBox(
-            width: 44,
-            height: 76,
-            child: Image.asset(
-              device.image,
-              package: 'godrej_one_sdk',
-              fit: BoxFit.contain,
-            ),
-          ),
+          TrailDeviceImage(device: device, width: 52, height: 76),
           const SizedBox(width: 36),
           Flexible(
             child: Column(
@@ -118,93 +119,6 @@ class _DeviceSummaryCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _TrailEventRow extends StatelessWidget {
-  const _TrailEventRow({required this.location, required this.event});
-
-  final String location;
-  final TrailEvent event;
-
-  static const _grey = Color(0xFF8E8E8E);
-
-  @override
-  Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(40, 10, 24, 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            event.actor,
-            style: const TextStyle(
-              fontSize: 18,
-              color: Colors.black,
-              fontFamily: 'GEG',
-              package: 'godrej_one_sdk',
-            ),
-          ),
-          const SizedBox(height: 4),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Expanded(
-                child: Text(
-                  '$location | ${event.action}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: const TextStyle(
-                    fontSize: 15,
-                    color: _grey,
-                    fontFamily: 'GEG',
-                    package: 'godrej_one_sdk',
-                    fontWeight: FontWeight.w300,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 12),
-              Text(
-                event.formattedTime,
-                style: const TextStyle(
-                  fontSize: 15,
-                  color: _grey,
-                  fontFamily: 'GEG',
-                  package: 'godrej_one_sdk',
-                  fontWeight: FontWeight.w300,
-                  fontStyle: FontStyle.italic,
-                  // Keeps the times lined up down the column.
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _NoActivity extends StatelessWidget {
-  const _NoActivity();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.symmetric(horizontal: 40, vertical: 24),
-      child: Text(
-        'No activity recorded yet.',
-        textAlign: TextAlign.center,
-        style: TextStyle(
-          fontSize: 15,
-          color: Color(0xFF8E8E8E),
-          fontFamily: 'GEG',
-          package: 'godrej_one_sdk',
-          fontWeight: FontWeight.w300,
-        ),
       ),
     );
   }

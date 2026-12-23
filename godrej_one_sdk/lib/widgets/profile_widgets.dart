@@ -244,7 +244,7 @@ class PhotoSourceButtons extends StatelessWidget {
   }
 }
 
-/// White page with the design's centred title and "more" button, a body,
+/// White page with the design's centred title, a body,
 /// and an optional pill [action] above the bottom bar.
 class ProfileSubpage extends StatelessWidget {
   const ProfileSubpage({

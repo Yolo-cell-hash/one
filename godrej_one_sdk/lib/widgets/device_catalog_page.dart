@@ -3,24 +3,24 @@ import 'package:flutter/material.dart';
 import 'package:godrej_one_sdk/models/trail_device.dart';
 import 'package:godrej_one_sdk/widgets/screen_header.dart';
 import 'package:godrej_one_sdk/widgets/search_bar_widget.dart';
+import 'package:godrej_one_sdk/widgets/trail_widgets.dart';
 
 /// A searchable, chip-filtered list of devices under a page title — the
-/// Activity Trail device picker and the "Godrej Devices" pairing list.
+/// Devices tab and the "Godrej Devices" pairing list.
 /// What tapping a device does is up to the caller.
 class DeviceCatalogPage extends StatefulWidget {
   const DeviceCatalogPage({
     super.key,
     required this.title,
     required this.onDeviceTap,
-    this.only,
+    this.devices = demoTrailDevices,
     this.footer,
   });
 
   final String title;
   final void Function(BuildContext context, TrailDevice device) onDeviceTap;
 
-  /// Lists only this category, without the filter chips.
-  final DeviceCategory? only;
+  final List<TrailDevice> devices;
 
   /// Pinned under the list, above the bottom bar — e.g. "Add Device".
   final Widget? footer;
@@ -33,7 +33,7 @@ class _DeviceCatalogPageState extends State<DeviceCatalogPage> {
   String _query = '';
 
   /// `null` is the "All" chip.
-  late DeviceCategory? _category = widget.only;
+  DeviceCategory? _category;
 
   void _openDevice(TrailDevice device) {
     FocusScope.of(context).unfocus();
@@ -50,7 +50,7 @@ class _DeviceCatalogPageState extends State<DeviceCatalogPage> {
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
     final devices = [
-      for (final device in demoTrailDevices)
+      for (final device in widget.devices)
         if ((_category == null || device.category == _category) &&
             device.matches(_query))
           device,
@@ -69,16 +69,14 @@ class _DeviceCatalogPageState extends State<DeviceCatalogPage> {
             onChanged: (value) => setState(() => _query = value),
           ),
           const SizedBox(height: 22.0),
-          if (widget.only == null) ...[
-            _CategoryChips(
-              selected: _category,
-              onSelected: (category) => setState(() => _category = category),
-            ),
-            const SizedBox(height: 18.0),
-          ],
+          _CategoryChips(
+            selected: _category,
+            onSelected: (category) => setState(() => _category = category),
+          ),
+          const SizedBox(height: 18.0),
           Expanded(
             child: devices.isEmpty
-                ? const _NoDevices()
+                ? const TrailEmpty('No devices found')
                 : ListView.builder(
                     padding: EdgeInsets.only(
                       bottom: widget.footer != null
@@ -93,6 +91,7 @@ class _DeviceCatalogPageState extends State<DeviceCatalogPage> {
                   ),
           ),
           if (widget.footer != null) ...[
+            const SizedBox(height: 10),
             widget.footer!,
             SizedBox(height: barHeight + media.padding.bottom + gap * 1.4),
           ],
@@ -194,17 +193,7 @@ class _DeviceTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 30, vertical: 14),
         child: Row(
           children: [
-            // Fixed slot so every name lines up, whatever the product
-            // shot's proportions.
-            SizedBox(
-              width: 32,
-              height: 46,
-              child: Image.asset(
-                device.image,
-                package: 'godrej_one_sdk',
-                fit: BoxFit.contain,
-              ),
-            ),
+            TrailDeviceImage(device: device),
             const SizedBox(width: 18),
             Expanded(
               child: Column(
@@ -239,30 +228,6 @@ class _DeviceTile extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-class _NoDevices extends StatelessWidget {
-  const _NoDevices();
-
-  @override
-  Widget build(BuildContext context) {
-    return const Padding(
-      padding: EdgeInsets.only(top: 40, left: 30, right: 30),
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: Text(
-          'No devices found',
-          style: TextStyle(
-            fontSize: 15,
-            color: Color(0xFF8E8E8E),
-            fontFamily: 'GEG',
-            package: 'godrej_one_sdk',
-            fontWeight: FontWeight.w300,
-          ),
         ),
       ),
     );

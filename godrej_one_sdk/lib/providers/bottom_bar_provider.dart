@@ -45,23 +45,17 @@ class BottomBarProvider extends ChangeNotifier {
     BottomBarItemSpec.icon(
       'devices',
       Icons.workspaces_filled,
-      tooltip: 'Add Devices',
+      tooltip: 'Devices',
     ),
     BottomBarItemSpec.asset(
       'my_space',
       'images/svgs/spaces.svg',
       tooltip: 'My Spaces',
     ),
-    // The bar's last slot: tap for Gia, long-press for Customize. Customize
-    // and Profile take the slot over while they're open (see HomeShell).
-    BottomBarItemSpec.icon(
-      'assistant',
-      Icons.smart_toy_rounded,
-      tooltip: 'Gia, your Godrej ONE assistant',
-    ),
-    BottomBarItemSpec.icon('customize', Icons.add, tooltip: 'Customize'),
-    // Opened from the resident's photo, not the bar.
+    // The bar's last slot: tap for Profile, long-press for Customize, which
+    // takes the slot over while it's open (see HomeShell).
     BottomBarItemSpec.icon('profile', Icons.person_rounded, tooltip: 'Profile'),
+    BottomBarItemSpec.icon('customize', Icons.add, tooltip: 'Customize'),
   ];
 
   final List<BottomBarItemSpec> _items;
@@ -93,5 +87,21 @@ class BottomBarProvider extends ChangeNotifier {
   void selectById(String id) {
     final index = indexOfId(id);
     if (index != null) select(index);
+  }
+
+  final Map<String, int> _rootRequests = {};
+
+  /// How many times [selectRoot] was called for [id]; its tab goes back to
+  /// its first page each time this changes.
+  int rootRequests(String id) => _rootRequests[id] ?? 0;
+
+  /// Switches to tab [id] on its first page, closing any page left open
+  /// inside it.
+  void selectRoot(String id) {
+    final index = indexOfId(id);
+    if (index == null) return;
+    _rootRequests[id] = rootRequests(id) + 1;
+    _selectedIndex = index;
+    notifyListeners();
   }
 }

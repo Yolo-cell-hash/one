@@ -1,14 +1,14 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_svg/flutter_svg.dart';
 
 import 'package:godrej_one_sdk/models/space.dart';
-import 'package:godrej_one_sdk/screens/property_screen.dart';
 import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
-import 'package:godrej_one_sdk/widgets/glassy_container.dart';
 import 'package:godrej_one_sdk/widgets/greeting_header.dart';
-import 'package:godrej_one_sdk/widgets/home_camera_widgets.dart';
-import 'package:godrej_one_sdk/widgets/my_spaces_card.dart';
+import 'package:godrej_one_sdk/widgets/soft_tile.dart';
 import 'package:godrej_one_sdk/widgets/tab_navigator.dart';
+
+const _brand = Color(0xFF810055);
 
 /// The "My Spaces" tab: a grid of the home's rooms; tapping one opens its
 /// [SpaceDetailScreen] inside the tab.
@@ -17,100 +17,152 @@ class MySpacesScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return TabNavigator(tabId: 'my_space', root: const _SpacesGridPage());
+    return const TabNavigator(tabId: 'my_space', root: _SpacesGridPage());
   }
 }
 
 class _SpacesGridPage extends StatelessWidget {
   const _SpacesGridPage();
 
-  void _openSpace(BuildContext context, Space space) {
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => SpaceDetailScreen(space: space)),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final w = media.size.width;
-
-    // Clearance formula for bottom bottom navigation bar chrome
+    // Same formulas HomeShell uses for its bar, so the last row always
+    // scrolls clear of it.
     final barHeight = (w * 0.19).clamp(66.0, 84.0);
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // Fixed Top Navigation Header
-        GreetingHeader(
-          subtitle: 'Mumbai Home',
-          trailing: HomeCameraWidgets(
-            status: 1,
-            onHomeTap: () => Navigator.of(context).push(
-              MaterialPageRoute<void>(builder: (_) => const PropertyScreen()),
-            ),
+    return BrandSheetPage(
+      header: const GreetingHeader(subtitle: 'Your Spaces'),
+      child: GridView.count(
+        crossAxisCount: 2,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 13,
+        // The room photos' own proportions.
+        childAspectRatio: 684 / 464,
+        padding: EdgeInsets.fromLTRB(
+          17,
+          18,
+          17,
+          barHeight + media.padding.bottom + gap * 2,
+        ),
+        children: [
+          for (final space in demoSpaces)
+            if (space.thumbnail != null) _SpaceCard(space: space),
+          const _AddSpaceCard(),
+        ],
+      ),
+    );
+  }
+}
+
+/// A room's photo with its name at the top left.
+class _SpaceCard extends StatelessWidget {
+  const _SpaceCard({required this.space});
+
+  final Space space;
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      button: true,
+      label: space.label,
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute<void>(
+            builder: (_) => SpaceDetailScreen(space: space),
           ),
         ),
-
-        // Scrollable Body Content
-        Expanded(
-          child: SingleChildScrollView(
-            padding: EdgeInsets.only(
-              left: 16.0,
-              right: 16.0,
-              top: 8.0,
-              bottom: barHeight + media.padding.bottom + gap * 2,
-            ),
-            child: Column(
+        child: SoftTileShadow(
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(SoftTile.radius),
+            child: Stack(
+              fit: StackFit.expand,
               children: [
-                // Two tiles per row; an odd last tile keeps its half width.
-                for (var i = 0; i < demoSpaces.length; i += 2) ...[
-                  Row(
-                    children: [
-                      _tile(context, demoSpaces[i]),
-                      const SizedBox(width: 16),
-                      if (i + 1 < demoSpaces.length)
-                        _tile(context, demoSpaces[i + 1])
-                      else
-                        const Spacer(),
-                    ],
-                  ),
-                  const SizedBox(height: 25),
-                ],
-                Row(
-                  children: [
-                    GlassyContainer(
-                      flex: 1,
-                      height: 150,
-                      title: 'Add Space',
-                      imageExists: true,
-                      imagePath: 'images/spaces/Vector.png',
-                      imageAlignment: Alignment.bottomLeft,
-                      imageWidthFactor: 0.26,
-                      imageHeightFactor: 0.26,
-                      imagePadding: const EdgeInsets.fromLTRB(18, 0, 0, 16),
-                      onTap: () =>
-                          showElegantToast(context, 'More spaces coming soon'),
+                Image.asset(
+                  space.thumbnail!,
+                  package: 'godrej_one_sdk',
+                  fit: BoxFit.cover,
+                ),
+                // Keeps the name readable over a bright photo.
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.center,
+                      colors: [Color(0x66000000), Color(0x00000000)],
                     ),
-                    const SizedBox(width: 16),
-                    const Spacer(),
-                  ],
+                  ),
+                ),
+                Positioned(
+                  top: 15,
+                  left: 16,
+                  right: 10,
+                  child: Text(
+                    space.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 15.5,
+                      color: Colors.white,
+                      fontFamily: 'GEG',
+                      package: 'godrej_one_sdk',
+                    ),
+                  ),
                 ),
               ],
             ),
           ),
         ),
-      ],
+      ),
     );
   }
+}
 
-  Widget _tile(BuildContext context, Space space) {
-    return MySpacesCard(
-      img_path: space.image,
-      label: space.label,
-      id: space.id,
-      handleClick: () => _openSpace(context, space),
+class _AddSpaceCard extends StatelessWidget {
+  const _AddSpaceCard();
+
+  @override
+  Widget build(BuildContext context) {
+    return Semantics(
+      container: true,
+      button: true,
+      label: 'Add Space',
+      excludeSemantics: true,
+      child: GestureDetector(
+        onTap: () => showElegantToast(context, 'More spaces coming soon'),
+        child: SoftTile(
+          height: null,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(15, 14, 15, 14),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'Add Space',
+                  style: TextStyle(
+                    fontSize: 15.5,
+                    color: _brand,
+                    fontFamily: 'GEG',
+                    package: 'godrej_one_sdk',
+                  ),
+                ),
+                const Spacer(),
+                SvgPicture.asset(
+                  'images/svgs/spaces.svg',
+                  package: 'godrej_one_sdk',
+                  width: 26,
+                  height: 26,
+                  colorFilter: const ColorFilter.mode(_brand, BlendMode.srcIn),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
