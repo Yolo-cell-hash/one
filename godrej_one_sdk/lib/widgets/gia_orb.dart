@@ -1,36 +1,83 @@
+import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
+
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import 'package:godrej_one_sdk/screens/assistant_screen.dart';
 
-/// Gia's face: the glowing orb. With [pulsing] it breathes slowly — a small
-/// swell and a soft halo, enough to look alive without pulling the eye.
-/// It holds still when the phone asks for reduced motion.
+/// Gia's face: a ball of dark glass with light folding slowly inside it,
+/// drawn by `shaders/gia_orb.frag`.
+///
+/// While [animated] it flows and breathes, one breath every
+/// [_loop] / 10. Otherwise, and when the phone asks for reduced motion, it
+/// is a still of the same orb. Until the shader has loaded, or where it
+/// can't, it's the picture it was modelled on.
 class GiaOrb extends StatefulWidget {
-  const GiaOrb({super.key, required this.size, this.pulsing = false});
+  const GiaOrb({super.key, required this.size, this.animated = false});
 
   final double size;
-  final bool pulsing;
+  final bool animated;
+
+  /// Loads the shader ahead of the first orb, so it's ready when shown.
+  static Future<void> warmUp() => _loadProgram();
 
   @override
   State<GiaOrb> createState() => _GiaOrbState();
 }
 
-class _GiaOrbState extends State<GiaOrb> with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(
-    vsync: this,
-    duration: const Duration(milliseconds: 1900),
-  );
-  late final _breath = CurvedAnimation(
-    parent: _controller,
-    curve: Curves.easeInOutSine,
-  );
+/// One full round of the motion, after which it repeats without a seam.
+const _loop = Duration(seconds: 50);
 
-  void _sync() {
-    final pulse = widget.pulsing && !MediaQuery.disableAnimationsOf(context);
-    if (pulse && !_controller.isAnimating) {
-      _controller.repeat(reverse: true);
-    } else if (!pulse) {
-      _controller.value = 0;
+/// The motion is slow enough that 30 frames a second look smooth, and far
+/// lighter on the battery than the screen's full rate.
+const _frame = Duration(milliseconds: 32);
+
+/// The still orb's place in the loop.
+const _stillPhase = 0.35;
+
+/// How far the halo reaches past the ball, as a share of its radius.
+const _haloReach = 0.42;
+
+/// Loaded once for every orb; `null` where shaders can't run.
+ui.FragmentProgram? _program;
+Future<void>? _loading;
+
+Future<void> _loadProgram() => _loading ??= () async {
+  // The first is its name inside a host app, the second when the SDK runs
+  // on its own.
+  const names = [
+    'packages/godrej_one_sdk/shaders/gia_orb.frag',
+    'shaders/gia_orb.frag',
+  ];
+  for (final name in names) {
+    try {
+      _program = await ui.FragmentProgram.fromAsset(name);
+      return;
+    } catch (error) {
+      debugPrint('GiaOrb: $name not loaded ($error)');
+    }
+  }
+}();
+
+class _GiaOrbState extends State<GiaOrb> {
+  final _phase = ValueNotifier<double>(_stillPhase);
+  ui.FragmentShader? _shader;
+
+  Timer? _wait;
+  int? _callback;
+  Duration? _last;
+
+  @override
+  void initState() {
+    super.initState();
+    _shader = _program?.fragmentShader();
+    if (_shader == null) {
+      _loadProgram().then((_) {
+        if (!mounted || _program == null) return;
+        setState(() => _shader = _program!.fragmentShader());
+      });
     }
   }
 
@@ -43,55 +90,118 @@ class _GiaOrbState extends State<GiaOrb> with SingleTickerProviderStateMixin {
   @override
   void didUpdateWidget(GiaOrb old) {
     super.didUpdateWidget(old);
-    if (old.pulsing != widget.pulsing) _sync();
+    _sync();
+  }
+
+  /// Runs while it should move and is on screen: a page over it or another
+  /// tab mutes its [TickerMode].
+  void _sync() {
+    final run =
+        widget.animated &&
+        TickerMode.valuesOf(context).enabled &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (!run) {
+      _stop();
+    } else if (_wait == null && _callback == null) {
+      _next();
+    }
+  }
+
+  /// Waits, then moves on the next frame. Frames stop while the app is in
+  /// the background, and the orb with them.
+  void _next() {
+    _wait = Timer(_frame, () {
+      _wait = null;
+      _callback = SchedulerBinding.instance.scheduleFrameCallback((now) {
+        _callback = null;
+        final step = now - (_last ?? now);
+        _last = now;
+        // Carries on from where it was after a pause, rather than jumping.
+        if (step < const Duration(milliseconds: 250)) {
+          _phase.value =
+              (_phase.value +
+                  2 * math.pi * step.inMicroseconds / _loop.inMicroseconds) %
+              (2 * math.pi);
+        }
+        _next();
+      });
+    });
+  }
+
+  void _stop() {
+    _wait?.cancel();
+    _wait = null;
+    if (_callback case final id?) {
+      SchedulerBinding.instance.cancelFrameCallbackWithId(id);
+    }
+    _callback = null;
+    _last = null;
   }
 
   @override
   void dispose() {
-    _breath.dispose();
-    _controller.dispose();
+    _stop();
+    _phase.dispose();
+    _shader?.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
     final size = widget.size;
-    final orb = Image.asset(
-      'images/gia_orb.png',
-      package: 'godrej_one_sdk',
-      width: size,
-      height: size,
-      filterQuality: FilterQuality.medium,
-    );
-    if (!widget.pulsing) return orb;
-    return RepaintBoundary(
-      child: AnimatedBuilder(
-        animation: _breath,
-        child: orb,
-        builder: (_, child) {
-          final t = _breath.value;
-          return Transform.scale(
-            scale: 1 + 0.045 * t,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                boxShadow: [
-                  BoxShadow(
-                    color: const Color(
-                      0xFFB04CFF,
-                    ).withValues(alpha: 0.18 + 0.16 * t),
-                    blurRadius: size * (0.16 + 0.16 * t),
-                    spreadRadius: size * 0.02 * t,
-                  ),
-                ],
+    final shader = _shader;
+    return SizedBox.square(
+      dimension: size,
+      child: shader == null
+          ? Image.asset(
+              'images/gia_orb.png',
+              package: 'godrej_one_sdk',
+              filterQuality: FilterQuality.medium,
+            )
+          : RepaintBoundary(
+              child: CustomPaint(
+                painter: _OrbPainter(
+                  shader: shader,
+                  phase: _phase,
+                  halo: widget.animated,
+                ),
               ),
-              child: child,
             ),
-          );
-        },
-      ),
     );
   }
+}
+
+class _OrbPainter extends CustomPainter {
+  _OrbPainter({required this.shader, required this.phase, required this.halo})
+    : super(repaint: phase);
+
+  final ui.FragmentShader shader;
+  final ValueNotifier<double> phase;
+
+  /// Lets the glow spill past the ball.
+  final bool halo;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final breath = halo ? 0.5 + 0.5 * math.sin(10 * phase.value) : 0.0;
+    // The ball itself swells a touch with each breath.
+    final radius = size.width / 2 * (1 + 0.028 * breath);
+    final side = halo ? radius * 2 * (1 + _haloReach) : size.width;
+    shader
+      ..setFloat(0, side)
+      ..setFloat(1, radius)
+      ..setFloat(2, phase.value)
+      ..setFloat(3, halo ? 1 : 0);
+    canvas
+      ..save()
+      ..translate((size.width - side) / 2, (size.height - side) / 2)
+      ..drawRect(Rect.fromLTWH(0, 0, side, side), Paint()..shader = shader)
+      ..restore();
+  }
+
+  @override
+  bool shouldRepaint(_OrbPainter old) =>
+      old.shader != shader || old.phase != phase || old.halo != halo;
 }
 
 /// Home's floating button that opens the chat with Gia.
@@ -110,7 +220,7 @@ class GiaButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => openAssistant(context),
-        child: const GiaOrb(size: size, pulsing: true),
+        child: const GiaOrb(size: size, animated: true),
       ),
     );
   }

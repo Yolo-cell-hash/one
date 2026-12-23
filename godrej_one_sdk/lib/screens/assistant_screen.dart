@@ -166,7 +166,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
   Widget _message(int i) {
     final messages = _chat.messages;
     if (i == messages.length) {
-      return const _GiaLine(child: _TypingDots());
+      return const _GiaLine(thinking: true, child: _TypingDots());
     }
     final message = messages[i];
     final Widget line;
@@ -392,7 +392,7 @@ class _StartPage extends StatelessWidget {
     return ListView(
       padding: const EdgeInsets.fromLTRB(17, 34, 17, 20),
       children: [
-        const Center(child: GiaOrb(size: 104, pulsing: true)),
+        const Center(child: GiaOrb(size: 104, animated: true)),
         const SizedBox(height: 26),
         Text(
           'Hi $name, how can I help?',
@@ -522,9 +522,12 @@ class _UserLine extends StatelessWidget {
 
 /// Gia's side of the chat: her orb, then a raised white card.
 class _GiaLine extends StatelessWidget {
-  const _GiaLine({required this.child, this.onCopy});
+  const _GiaLine({required this.child, this.onCopy, this.thinking = false});
 
   final Widget child;
+
+  /// Her orb comes alive while she works on an answer.
+  final bool thinking;
 
   /// What long-pressing the card does.
   final VoidCallback? onCopy;
@@ -537,7 +540,7 @@ class _GiaLine extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const GiaOrb(size: 30),
+          GiaOrb(size: 30, animated: thinking),
           const SizedBox(width: 10),
           Flexible(
             child: GestureDetector(

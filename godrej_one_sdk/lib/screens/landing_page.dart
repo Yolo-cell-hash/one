@@ -15,6 +15,7 @@ import 'package:godrej_one_sdk/screens/home_shell.dart';
 import 'package:godrej_one_sdk/screens/property_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/landing_properties_panel.dart';
+import 'package:godrej_one_sdk/widgets/gia_orb.dart';
 import 'package:godrej_one_sdk/widgets/landing_top_content.dart';
 import 'package:godrej_one_sdk/widgets/landing_unlock_slider.dart';
 import 'package:godrej_one_sdk/widgets/user_circle_avatar_onboarding.dart';
@@ -114,6 +115,7 @@ class _LandingPageState extends State<LandingPage>
     super.didChangeDependencies();
     if (_imagesCached) return;
     _imagesCached = true;
+    GiaOrb.warmUp();
     for (final space in demoSpaces.where((s) => s.id == 'entrance')) {
       precacheImage(
         AssetImage(space.image, package: 'godrej_one_sdk'),

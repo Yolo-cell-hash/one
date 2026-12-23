@@ -60,6 +60,9 @@ flutter:
     - images/devices/home/
     - images/properties/
 
+  shaders:
+    - shaders/gia_orb.frag
+
   fonts:
     - family: GEG
       fonts:
