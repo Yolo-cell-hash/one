@@ -3,13 +3,13 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:home_3d/home_3d.dart';
+import 'package:home_3d/testing.dart';
 import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:godrej_one_sdk/epadlock/padlock_controller.dart';
 import 'package:godrej_one_sdk/epadlock/padlock_links.dart';
-import 'package:godrej_one_sdk/home3d/home_3d_view.dart';
-import 'package:godrej_one_sdk/home3d/house_painter.dart';
 import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 import 'package:godrej_one_sdk/providers/device_states.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
@@ -101,7 +101,9 @@ extension Home3DTester on WidgetTester {
 
   /// Taps the floor of a room where its name is.
   Future<void> tapRoom(String id) async {
-    final (x, y) = scene.rooms.firstWhere((r) => r.plan.id == id).plan.label;
+    final Offset(dx: x, dy: y) = scene.rooms
+        .firstWhere((r) => r.id == id)
+        .labelAt;
     await tapAt(_onScreen(scene.projection.point(x, y, 0)!));
     await play(1200);
   }

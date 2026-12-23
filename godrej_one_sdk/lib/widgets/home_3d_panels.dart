@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
+import 'package:godrej_one_sdk/home3d/godrej_house.dart';
 import 'package:godrej_one_sdk/home3d/house_contents.dart';
 import 'package:godrej_one_sdk/models/home_device.dart';
 import 'package:godrej_one_sdk/models/space.dart';
@@ -282,6 +283,7 @@ class DeviceDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final look = device.inHouse(context.watch<DeviceStates>());
+    final colors = godrejHomeTheme.pin(look.tone);
     return AnimatedContainer(
       duration: const Duration(milliseconds: 200),
       width: size,
@@ -289,10 +291,10 @@ class DeviceDot extends StatelessWidget {
       alignment: Alignment.center,
       decoration: BoxDecoration(
         shape: BoxShape.circle,
-        color: Color(look.tone.fill),
-        border: Border.all(color: Color(look.tone.rim), width: 1.4),
+        color: colors.fill,
+        border: Border.all(color: colors.rim, width: 1.4),
       ),
-      child: Icon(look.icon, size: size * 0.5, color: Color(look.tone.glyph)),
+      child: Icon(look.icon, size: size * 0.5, color: colors.glyph),
     );
   }
 }

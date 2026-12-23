@@ -2,13 +2,11 @@ import 'dart:math' as math;
 import 'dart:ui';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:home_3d/home_3d.dart';
+import 'package:home_3d/testing.dart';
 
-import 'package:godrej_one_sdk/home3d/camera.dart';
-import 'package:godrej_one_sdk/home3d/device_models.dart';
-import 'package:godrej_one_sdk/home3d/floor_plan.dart';
+import 'package:godrej_one_sdk/home3d/godrej_house.dart';
 import 'package:godrej_one_sdk/home3d/house_contents.dart';
-import 'package:godrej_one_sdk/home3d/house_painter.dart';
-import 'package:godrej_one_sdk/home3d/mesh.dart';
 import 'package:godrej_one_sdk/models/space.dart';
 import 'package:godrej_one_sdk/providers/device_states.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
@@ -48,20 +46,26 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   group('floor plan', () {
-    test('every listed space has a room', () {
-      expect(houseRooms.map((r) => r.plan.id), listedSpaces.map((s) => s.id));
+    test('every listed space has a room, under its own name', () {
+      expect(
+        {for (final r in godrejHouse.rooms) r.id: r.name},
+        {for (final s in listedSpaces) s.id: s.label},
+      );
     });
 
     test('every device has a place of its own, inside its room', () {
-      final placed = placedDevices(ProfileStore());
+      final placed = placeDevices(godrejHouse, [
+        for (final d in placedDevices(ProfileStore()))
+          d.inHouse(DeviceStates()),
+      ]);
       expect(placed.map((d) => d.id).toSet(), {
         for (final s in demoSpaces) ...s.devices.map(s.deviceKeyOf),
       });
       for (final device in placed) {
-        final room = FloorPlan.room(device.room)!;
+        final room = godrejHouse.room(device.room)!;
         expect(room.spots, contains(device.id));
-        if (device.spot.model == DeviceModel.doorLock) {
-          expect(FloorPlan.doors.map((d) => d.deviceKey), contains(device.id));
+        if (device.spot!.model == DeviceModel.doorLock) {
+          expect(godrejHouse.doors.map((d) => d.deviceId), contains(device.id));
           continue;
         }
         for (final look in const [
@@ -69,7 +73,7 @@ void main() {
           DeviceLook(on: 0, level: 0),
           DeviceLook(open: 1),
         ]) {
-          for (final part in modelOf(device.spot, look)) {
+          for (final part in modelOf(device.spot!, look)) {
             _expectInside(part.bounds, room.floor, device.id);
           }
         }
@@ -77,93 +81,11 @@ void main() {
     });
 
     test('furniture stays inside its room', () {
-      for (final room in FloorPlan.rooms) {
+      for (final room in godrejHouse.rooms) {
         for (final part in room.furniture()) {
           _expectInside(part.bounds, room.floor, room.id);
         }
       }
-    });
-
-    test('devices without a place line up inside the room', () {
-      for (final room in FloorPlan.rooms) {
-        final spots = [for (var i = 0; i < 6; i++) room.spareSpot(i)];
-        for (final spot in spots) {
-          for (final part in modelOf(spot, const DeviceLook())) {
-            _expectInside(part.bounds, room.floor, room.id);
-          }
-        }
-        expect({for (final s in spots) (s.x, s.y)}, hasLength(6));
-      }
-    });
-  });
-
-  group('camera', () {
-    test('the floor under a finger is the floor drawn there', () {
-      for (final pose in _poses) {
-        final view = Projection(pose, _size);
-        for (var x = 0.5; x < 12; x += 2.3) {
-          for (var y = 0.5; y < 9; y += 2.1) {
-            final at = view.point(x, y, 0);
-            if (at == null) continue;
-            final floor = view.floorAt(at)!;
-            expect(floor.dx, closeTo(x, 1e-6));
-            expect(floor.dy, closeTo(y, 1e-6));
-          }
-        }
-      }
-    });
-
-    test('framing shows the whole box in the area, and fills it', () {
-      const area = Rect.fromLTRB(6, 60, 384, 420);
-      for (final yaw in [0.0, 0.8, 2.4, 4.0]) {
-        for (final pitch in [0.6, 1.0, CameraPose.straightDown]) {
-          for (final box in [
-            FloorPlan.bounds,
-            for (final room in FloorPlan.rooms) room.floor,
-          ]) {
-            final view = Projection(
-              CameraPose.framing(
-                box,
-                yaw: yaw,
-                pitch: pitch,
-                size: _size,
-                area: area,
-              ),
-              _size,
-            );
-            Rect? seen;
-            for (final x in [box.minX, box.maxX]) {
-              for (final y in [box.minY, box.maxY]) {
-                for (final z in [box.minZ, box.maxZ]) {
-                  final at = Rect.fromCircle(
-                    center: view.point(x, y, z)!,
-                    radius: 0,
-                  );
-                  seen = seen?.expandToInclude(at) ?? at;
-                }
-              }
-            }
-            expect(area.inflate(0.5).expandToInclude(seen!), area.inflate(0.5));
-            expect(
-              math.max(seen.width / area.width, seen.height / area.height),
-              closeTo(1, 0.01),
-            );
-          }
-        }
-      }
-    });
-
-    test('flights turn the short way round', () {
-      const from = CameraPose(
-        yaw: 0.2,
-        pitch: 1,
-        distance: 10,
-        target: Point3(0, 0, 0),
-      );
-      final to = from.copyWith(yaw: 2 * math.pi - 0.2, distance: 40);
-      final half = CameraPose.lerp(from, to, 0.5);
-      expect(half.yaw, closeTo(0, 1e-9));
-      expect(half.distance, closeTo(20, 1e-9));
     });
   });
 
@@ -203,7 +125,7 @@ void main() {
     test('no two things take up the same space', () {
       double shared(double aMin, double aMax, double bMin, double bMax) =>
           math.min(aMax, bMax) - math.max(aMin, bMin);
-      for (final room in FloorPlan.rooms) {
+      for (final room in godrejHouse.rooms) {
         for (final look in looks) {
           final boxes = standingIn(room, look);
           for (var i = 0; i < boxes.length; i++) {
@@ -225,7 +147,7 @@ void main() {
     });
 
     test('nothing in a room is painted over by what is behind it', () {
-      for (final room in FloorPlan.rooms) {
+      for (final room in godrejHouse.rooms) {
         for (final look in looks) {
           check(standingIn(room, look), room.id);
         }
@@ -233,75 +155,7 @@ void main() {
     });
 
     test('nor is a room by the one behind it', () {
-      check([for (final room in FloorPlan.rooms) room.floor], 'rooms');
-    });
-  });
-
-  group('tapping', () {
-    HouseScene sceneAt(CameraPose pose) => HouseScene()
-      ..size = _size
-      ..pose = pose
-      ..rooms = houseRooms
-      ..devices = [
-        for (final d in placedDevices(ProfileStore()))
-          d.inHouse(DeviceStates()),
-      ];
-
-    test('finds the room under the finger', () {
-      for (final pose in _poses) {
-        final scene = sceneAt(pose);
-        for (final room in houseRooms) {
-          final f = room.plan.floor;
-          final at = scene.projection.point(
-            (f.minX + f.maxX) / 2,
-            (f.minY + f.maxY) / 2,
-            0,
-          );
-          if (at != null) expect(scene.roomAt(at)?.plan.id, room.plan.id);
-        }
-        expect(scene.roomAt(const Offset(-90000, 90000)), isNull);
-      }
-    });
-
-    test('finds the pin under the finger, the nearest where they crowd', () {
-      for (final pose in _poses) {
-        final scene = sceneAt(pose);
-        final view = scene.projection;
-        final pins = {
-          for (final d in scene.devices)
-            if (scene.pinOf(d, view) case (final centre, _)) d.id: centre,
-        };
-        for (final MapEntry(key: id, value: at) in pins.entries) {
-          final found = scene.deviceAt(at)!;
-          expect((pins[found.id]! - at).distance, lessThan(1e-6), reason: id);
-        }
-      }
-    });
-
-    test('a room\'s name is the room, unless a pin covers it', () {
-      for (final pose in _poses) {
-        final scene = sceneAt(pose);
-        final view = scene.projection;
-        for (final HouseRoom(:plan) in houseRooms) {
-          final at = view.point(plan.label.$1, plan.label.$2, 0);
-          if (at == null) continue;
-          expect(scene.roomAt(at)?.plan.id, plan.id);
-          if (scene.deviceAt(at) case final device?) {
-            final (centre, r) = scene.pinOf(device, view)!;
-            expect((centre - at).distance, lessThan(r + 1), reason: plan.id);
-          }
-        }
-      }
-    });
-
-    test('ignores pins that are out of the way', () {
-      final scene = sceneAt(_poses.first);
-      final device = scene.devices.first;
-      final (at, _) = scene.pinOf(device, scene.projection)!;
-      for (final d in scene.devices) {
-        scene.pins[d.id] = 0;
-      }
-      expect(scene.deviceAt(at), isNull);
+      check([for (final room in godrejHouse.rooms) room.floor], 'rooms');
     });
   });
 

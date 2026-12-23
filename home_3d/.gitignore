@@ -1,0 +1,7 @@
+.dart_tool/
+.flutter-plugins-dependencies
+.idea/
+*.iml
+build/
+# An app that uses the package keeps its own.
+/pubspec.lock

@@ -1,5 +1,5 @@
-import 'package:godrej_one_sdk/home3d/floor_plan.dart';
-import 'package:godrej_one_sdk/home3d/mesh.dart';
+import 'package:home_3d/src/floor_plan.dart';
+import 'package:home_3d/src/mesh.dart';
 
 /// How a device is doing, as it's drawn. Each runs from 0 to 1, and glides
 /// between them.
@@ -22,13 +22,21 @@ const _shell = 0xFFFFFFFF;
 const _trim = 0xFFDAD5E0;
 const _steel = 0xFFC7CBD4;
 const _green = 0xFF5ED23A;
-const _brand = 0xFF810055;
 const _lampOff = 0xFFE9E4EE;
 const _lampOn = 0xFFFFD766;
 
-/// The mock-up of the device at [spot], in the house's own coordinates.
-List<Prism> modelOf(DeviceSpot spot, DeviceLook look) {
-  // [u] runs along the device's back, [v] out from it.
+/// Makes a device's parts. A device is drawn around its back: u runs along
+/// it, v out of it into the room, and z up from its foot, all in metres. The
+/// kit turns and moves them to where the device is.
+class ModelKit {
+  const ModelKit(this.spot, {this.accent = 0xFF3F51B5});
+
+  final DeviceSpot spot;
+
+  /// The theme's accent colour, as `0xAARRGGBB`.
+  final int accent;
+
+  /// A box from ([u0], [v0]) to ([u1], [v1]).
   Prism box(
     double u0,
     double v0,
@@ -51,6 +59,7 @@ List<Prism> modelOf(DeviceSpot spot, DeviceLook look) {
     );
   }
 
+  /// A cylinder of radius [r].
   Prism round(
     double u,
     double v,
@@ -63,7 +72,17 @@ List<Prism> modelOf(DeviceSpot spot, DeviceLook look) {
     final (x, y) = _place(spot, u, v);
     return Prism.round(x, y, r, spot.z + z0, spot.z + z1, color, sides: sides);
   }
+}
 
+/// The device at [spot], in the house's own coordinates.
+List<Prism> modelOf(
+  DeviceSpot spot,
+  DeviceLook look, {
+  int accent = 0xFF3F51B5,
+}) {
+  final kit = ModelKit(spot, accent: accent);
+  if (spot.shape case final shape?) return shape(kit, look);
+  final ModelKit(:box, :round) = kit;
   final status = mix(0xFFB9B3C1, _green, look.on);
   final glow = mix(_lampOff, _lampOn, look.level);
   // A lock's light: green while it's open.
@@ -101,7 +120,7 @@ List<Prism> modelOf(DeviceSpot spot, DeviceLook look) {
     DeviceModel.doorPhone => [
       box(-0.14, 0, 0.14, 0.04, 0, 0.36, _shell),
       box(-0.11, 0.04, 0.11, 0.05, 0.12, 0.32, _dark),
-      box(-0.03, 0.04, 0.03, 0.05, 0.03, 0.08, _brand),
+      box(-0.03, 0.04, 0.03, 0.05, 0.03, 0.08, accent),
     ],
     DeviceModel.pendant => [
       round(0, 0, 0.012, 0.16, 0.45, _trim, sides: 4),
@@ -177,6 +196,7 @@ List<Prism> modelOf(DeviceSpot spot, DeviceLook look) {
 /// empty for anything but a light.
 List<(double x, double y, double reach)> lightsOf(DeviceSpot spot) =>
     switch (spot.model) {
+      _ when spot.lightReach != null => [(spot.x, spot.y, spot.lightReach!)],
       DeviceModel.pendant => [(spot.x, spot.y, 2.7)],
       DeviceModel.tableLamp => [(spot.x, spot.y, 1.9)],
       DeviceModel.gardenLights => [

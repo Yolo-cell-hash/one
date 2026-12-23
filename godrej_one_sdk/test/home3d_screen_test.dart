@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:home_3d/home_3d.dart';
+import 'package:home_3d/testing.dart';
 
-import 'package:godrej_one_sdk/home3d/home_3d_view.dart';
-import 'package:godrej_one_sdk/home3d/house_painter.dart';
 import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/widgets/device_control_panel.dart';
 import 'package:godrej_one_sdk/widgets/home_3d_panels.dart';
@@ -262,7 +262,7 @@ void main() {
   testWidgets('with reduced motion it is there at once', (tester) async {
     await tester.openHome3D(reduceMotion: true);
     final before = tester.scene.pose;
-    final (x, y) = tester.scene.rooms.first.plan.label;
+    final Offset(dx: x, dy: y) = tester.scene.rooms.first.labelAt;
     final at = tester.scene.projection.point(x, y, 0)!;
     await tester.tapAt(tester.getTopLeft(find.byType(Home3DView)) + at);
     await tester.pump();
@@ -272,7 +272,7 @@ void main() {
     expect(after.distance, lessThan(before.distance));
     await tester.play(800);
     expect(tester.scene.pose.distance, after.distance);
-    expect(tester.scene.focusOf(tester.scene.rooms.first.plan.id), 1);
+    expect(tester.scene.focusOf(tester.scene.rooms.first.id), 1);
     await tester.close();
   });
 

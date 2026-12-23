@@ -1,8 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
+import 'package:home_3d/home_3d.dart';
 import 'package:provider/provider.dart';
 
-import 'package:godrej_one_sdk/home3d/home_3d_view.dart';
+import 'package:godrej_one_sdk/home3d/godrej_house.dart';
 import 'package:godrej_one_sdk/home3d/house_contents.dart';
 import 'package:godrej_one_sdk/models/home_device.dart';
 import 'package:godrej_one_sdk/models/space.dart';
@@ -150,11 +151,12 @@ class _Home3DScreenState extends State<Home3DScreen> {
                   if (_hint) setState(() => _hint = false);
                 },
                 child: Home3DView(
-                  rooms: houseRooms,
+                  house: godrejHouse,
+                  theme: godrejHomeTheme,
                   devices: [for (final d in devices) d.inHouse(states)],
                   room: _room,
                   device: device?.id,
-                  plan: _plan,
+                  flat: _plan,
                   highlighted: switch (_topic) {
                     final topic? => {
                       for (final d in _about(topic, devices, states)) d.id,
@@ -168,7 +170,7 @@ class _Home3DScreenState extends State<Home3DScreen> {
                     right: panel == null ? 0 : 44,
                     bottom: barTop + (panel == null ? 0 : _panelHeight + 8),
                   ),
-                  onRoom: (room) => _pickRoom(room.plan.id),
+                  onRoom: (room) => _pickRoom(room.id),
                   onDevice: (picked) =>
                       _pickDevice(devices.firstWhere((d) => d.id == picked.id)),
                   onOutside: () {

@@ -1,20 +1,19 @@
 import 'package:flutter/material.dart';
 
-import 'package:godrej_one_sdk/home3d/device_models.dart';
-import 'package:godrej_one_sdk/home3d/floor_plan.dart';
-import 'package:godrej_one_sdk/home3d/house_painter.dart';
+import 'package:home_3d/home_3d.dart';
+
+import 'package:godrej_one_sdk/home3d/godrej_house.dart';
 import 'package:godrej_one_sdk/models/home_device.dart';
 import 'package:godrej_one_sdk/models/space.dart';
 import 'package:godrej_one_sdk/providers/device_states.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
 
-/// One of the resident's devices, with its place in the 3D home.
+/// One of the resident's devices, in its room of the 3D home.
 class PlacedDevice {
   const PlacedDevice._({
     required this.space,
     required this.device,
     required this.name,
-    required this.spot,
     this.card,
   });
 
@@ -25,7 +24,6 @@ class PlacedDevice {
 
   /// The name the resident knows it by.
   final String name;
-  final DeviceSpot spot;
 
   /// Its card on Home, for the devices that have one.
   final HomeDevice? card;
@@ -83,7 +81,6 @@ class PlacedDevice {
       room: room,
       label: '$name, ${statusIn(states)}',
       icon: iconIn(states),
-      spot: spot,
       tone: isOffline || device.comingSoon
           ? PinTone.unavailable
           : open
@@ -103,19 +100,11 @@ class PlacedDevice {
   }
 }
 
-/// The rooms of the 3D home: the listed spaces that have a place in it.
-List<HouseRoom> get houseRooms => [
-  for (final space in listedSpaces)
-    if (FloorPlan.room(space.id) case final plan?)
-      HouseRoom(plan: plan, name: space.label),
-];
-
 /// Every device still on the account, under the resident's names for them.
 List<PlacedDevice> placedDevices(ProfileStore store) {
-  final unplaced = <String, int>{};
   return [
     for (final space in demoSpaces)
-      if (FloorPlan.room(space.listedId) case final room?)
+      if (godrejHouse.room(space.listedId) != null)
         for (final device in space.devices)
           if (device.trailDeviceId == null ||
               !store.isRemoved(device.trailDeviceId!))
@@ -126,11 +115,6 @@ List<PlacedDevice> placedDevices(ProfileStore store) {
                 final id? => store.deviceName(id) ?? device.cardTitle,
                 null => device.cardTitle,
               },
-              spot:
-                  room.spots[space.deviceKeyOf(device)] ??
-                  room.spareSpot(
-                    unplaced.update(room.id, (n) => n + 1, ifAbsent: () => 0),
-                  ),
               card: HomeDevice.demo
                   .where((card) => card.id == device.trailDeviceId)
                   .firstOrNull,

@@ -1,0 +1,19 @@
+name: home_3d
+description: >-
+  An interactive 3D home for Flutter: rooms and smart devices to turn, zoom
+  and tap. Drawn on Flutter's own canvas, with no other dependencies.
+version: 1.0.0
+publish_to: none
+
+environment:
+  sdk: ^3.12.2
+  flutter: ">=3.44.0"
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0

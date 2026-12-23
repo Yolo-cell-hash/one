@@ -4,66 +4,12 @@ import 'dart:typed_data';
 import 'package:flutter/material.dart';
 import 'package:flutter/semantics.dart';
 
-import 'package:godrej_one_sdk/home3d/camera.dart';
-import 'package:godrej_one_sdk/home3d/device_models.dart';
-import 'package:godrej_one_sdk/home3d/floor_plan.dart';
-import 'package:godrej_one_sdk/home3d/mesh.dart';
-
-/// How a device's pin looks.
-enum PinTone {
-  /// On, armed or locked: the brand colour.
-  active(0xFF810055, 0xFFFFFFFF, 0xFFFFFFFF),
-
-  /// Switched off: white.
-  idle(0xFFFFFFFF, 0xFF810055, 0xFFB98AA8),
-
-  /// An open lock: green.
-  open(0xFF2FA82F, 0xFFFFFFFF, 0xFFFFFFFF),
-
-  /// Needs attention, e.g. a low battery: amber.
-  warning(0xFFE99A07, 0xFFFFFFFF, 0xFFFFFFFF),
-
-  /// Can't be reached, or not supported yet: grey.
-  unavailable(0xFF9B95A1, 0xFFFFFFFF, 0xFFFFFFFF);
-
-  const PinTone(this.fill, this.glyph, this.rim);
-
-  final int fill, glyph, rim;
-}
-
-/// A device in the 3D home.
-class HouseDevice {
-  const HouseDevice({
-    required this.id,
-    required this.room,
-    required this.label,
-    required this.icon,
-    required this.spot,
-    this.tone = PinTone.active,
-    this.look = const DeviceLook(),
-  });
-
-  /// Its `Space.deviceKeyOf`.
-  final String id;
-
-  /// The [RoomPlan] it's drawn in.
-  final String room;
-
-  /// For screen readers — "Smart TV, on".
-  final String label;
-  final IconData icon;
-  final DeviceSpot spot;
-  final PinTone tone;
-  final DeviceLook look;
-}
-
-/// A room's name, written on its floor.
-class HouseRoom {
-  const HouseRoom({required this.plan, required this.name});
-
-  final RoomPlan plan;
-  final String name;
-}
+import 'package:home_3d/src/camera.dart';
+import 'package:home_3d/src/device_models.dart';
+import 'package:home_3d/src/floor_plan.dart';
+import 'package:home_3d/src/house_device.dart';
+import 'package:home_3d/src/mesh.dart';
+import 'package:home_3d/src/theme.dart';
 
 /// Everything the picture depends on, as it is this instant. The view moves
 /// it along and calls [changed] to have it drawn.
@@ -76,8 +22,16 @@ class HouseScene extends ChangeNotifier {
   );
   Size size = Size.zero;
 
-  List<HouseRoom> rooms = const [];
+  FloorPlan house = const FloorPlan(width: 1, depth: 1, rooms: [], walls: []);
+  Home3DTheme theme = const Home3DTheme();
+
+  /// The theme's, in the app's font unless it has its own.
+  TextStyle labelStyle = const TextStyle();
+
+  /// All with a [HouseDevice.spot]: see [placeDevices].
   List<HouseDevice> devices = const [];
+
+  List<RoomPlan> get rooms => house.rooms;
 
   /// How far each device has got towards its [HouseDevice.look].
   final Map<String, DeviceLook> looks = {};
@@ -104,7 +58,7 @@ class HouseScene extends ChangeNotifier {
   /// Where the round part of [device]'s pin is, and its radius.
   (Offset, double)? pinOf(HouseDevice device, Projection view) {
     final shown = pins[device.id] ?? 1;
-    final pin = device.spot.pin;
+    final pin = device.spot!.pin;
     final tip = view.point(pin.x, pin.y, pin.z);
     if (tip == null) return null;
     final r =
@@ -119,8 +73,8 @@ class HouseScene extends ChangeNotifier {
 
   /// Whether the finger is on a room's name.
   bool _isOnName(Offset at, Projection view) => rooms.any((room) {
-    final (x, y) = room.plan.label;
-    final middle = view.point(x, y, 0);
+    final label = room.labelAt;
+    final middle = view.point(label.dx, label.dy, 0);
     if (middle == null) return false;
     final size = nameSize(view);
     return Rect.fromCenter(
@@ -149,7 +103,7 @@ class HouseScene extends ChangeNotifier {
     if (best != null) return best;
     for (final device in devices) {
       if (focusOf(device.room) < 0.5 || (pins[device.id] ?? 1) < 0.5) continue;
-      final shape = modelOf(device.spot, lookOf(device));
+      final shape = modelOf(device.spot!, lookOf(device));
       for (final part in shape) {
         if (_screenRect(part.bounds, view)?.contains(at) ?? false) {
           return device;
@@ -160,11 +114,11 @@ class HouseScene extends ChangeNotifier {
   }
 
   /// The room whose floor shows at [at].
-  HouseRoom? roomAt(Offset at) {
+  RoomPlan? roomAt(Offset at) {
     final spot = projection.floorAt(at);
     if (spot == null) return null;
     return rooms
-        .where((room) => room.plan.floor.containsFloor(spot.dx, spot.dy))
+        .where((room) => room.floor.containsFloor(spot.dx, spot.dy))
         .firstOrNull;
   }
 
@@ -192,25 +146,25 @@ class HousePainter extends CustomPainter {
     : super(repaint: scene);
 
   final HouseScene scene;
-  final ValueChanged<HouseRoom> onRoom;
+  final ValueChanged<RoomPlan> onRoom;
   final ValueChanged<HouseDevice> onDevice;
 
   static MeshBuffer? _spare;
-  static final Map<String, List<Prism>> _furniture = {};
+  static final Expando<List<Prism>> _furniture = Expando();
   static final Map<Object, TextPainter> _texts = {};
 
   static List<Prism> _furnitureOf(RoomPlan room) =>
-      _furniture[room.id] ??= room.furniture();
+      _furniture[room] ??= room.furniture();
 
   @override
   void paint(Canvas canvas, Size size) {
     final view = scene.projection;
     final mesh = _spare ?? MeshBuffer(view);
     _spare = null;
-    mesh.clear(view);
+    mesh.clear(view, page: scene.theme.background.toARGB32());
     _ground(mesh);
     for (final room in scene.rooms) {
-      _floor(mesh, room.plan);
+      _floor(mesh, room);
     }
     _standing(mesh, view);
     mesh.paint(canvas);
@@ -222,7 +176,7 @@ class HousePainter extends CustomPainter {
   // ----------------------------------------------------------------- ground
 
   void _ground(MeshBuffer out) {
-    const b = FloorPlan.bounds;
+    final b = scene.house.bounds;
     // A soft shadow on the page around the slab.
     _softRect(out, b.minX, b.minY, b.maxX, b.maxY, -0.2, 0.7, 0x2A5A3A5C);
     Prism.box(b.minX, b.minY, b.maxX, b.maxY, -0.2, 0, 0xFFF1EAF3).addTo(out);
@@ -318,8 +272,8 @@ class HousePainter extends CustomPainter {
   void _floor(MeshBuffer out, RoomPlan room) {
     final fade = scene.fadeOf(room.id);
     final b = room.floor;
-    final middle = shade(room.color, 1, fade);
-    final edge = shade(room.color, 0.9, fade);
+    final middle = out.shade(room.color, 1, fade);
+    final edge = out.shade(room.color, 0.9, fade);
     // Darker along the walls.
     const rim = 0.55;
     final x0 = b.minX, x1 = b.maxX, y0 = b.minY, y1 = b.maxY;
@@ -413,14 +367,14 @@ class HousePainter extends CustomPainter {
       );
 
     for (final rug in _furnitureOf(room).where((part) => part.isFlat)) {
-      out.top(rug.outline, rug.z1, shade(rug.color, 1, fade));
+      out.top(rug.outline, rug.z1, out.shade(rug.color, 1, fade));
     }
 
     for (final device in scene.devices) {
       if (device.room != room.id) continue;
       final level = scene.lookOf(device).level;
       if (level < 0.01) continue;
-      for (final light in lightsOf(device.spot)) {
+      for (final light in lightsOf(device.spot!)) {
         _pool(out, room.floor, light, level * (1 - fade));
       }
     }
@@ -505,19 +459,19 @@ class HousePainter extends CustomPainter {
   void _standing(MeshBuffer out, Projection view) {
     final solids = <(Solid, double)>[];
     final heights = <WallPlan, double>{};
-    for (final wall in FloorPlan.walls) {
+    for (final wall in scene.house.walls) {
       final height = heights[wall] = _heightOf(wall, view);
-      final fade = [
-        if (wall.before != null) scene.fadeOf(wall.before),
-        if (wall.after != null) scene.fadeOf(wall.after),
-      ].reduce(math.min);
+      final fade = math.min(
+        scene.fadeOf(wall.before ?? wall.after),
+        scene.fadeOf(wall.after ?? wall.before),
+      );
       for (final part in _wall(wall, height)) {
         solids.add((part, fade));
       }
     }
-    for (final door in FloorPlan.doors) {
+    for (final door in scene.house.doors) {
       final device = scene.devices
-          .where((d) => d.id == door.deviceKey)
+          .where((d) => d.id == door.deviceId)
           .firstOrNull;
       final open = device == null ? 0.0 : scene.lookOf(device).open;
       solids.add((
@@ -526,7 +480,7 @@ class HousePainter extends CustomPainter {
       ));
     }
     for (final room in scene.rooms) {
-      solids.add((_contents(room.plan, heights), scene.fadeOf(room.plan.id)));
+      solids.add((_contents(room, heights), scene.fadeOf(room.id)));
     }
     final order = backToFront([
       for (final (s, _) in solids) s.bounds,
@@ -548,8 +502,8 @@ class HousePainter extends CustomPainter {
     final flat = _smooth((view.pose.pitch - 1.15) / 0.38);
     if (wall.kind == WallKind.outer) {
       final near = nearSide(wall.after == null ? facing : -facing);
-      final height =
-          FloorPlan.wallHeight + (0.32 - FloorPlan.wallHeight) * near;
+      final full = scene.house.wallHeight;
+      final height = full + (0.32 - full) * near;
       return height + (0.5 - height) * flat;
     }
     var height = 1.0;
@@ -730,7 +684,11 @@ class HousePainter extends CustomPainter {
       ..._furnitureOf(room).where((part) => !part.isFlat),
       for (final device in scene.devices)
         if (device.room == room.id && !_hidden(device, room, walls))
-          ...modelOf(device.spot, scene.lookOf(device)),
+          ...modelOf(
+            device.spot!,
+            scene.lookOf(device),
+            accent: scene.theme.accent.toARGB32(),
+          ),
     ];
     return SolidGroup(room.floor, (mesh, fade) {
       final order = backToFront([
@@ -743,22 +701,19 @@ class HousePainter extends CustomPainter {
   }
 
   /// A device on a wall goes with it when it drops.
-  static bool _hidden(
-    HouseDevice device,
-    RoomPlan room,
-    Map<WallPlan, double> walls,
-  ) {
-    if (!device.spot.onWall) return false;
-    final behind = device.spot.faces.opposite;
-    final wall = FloorPlan.walls.where((wall) {
+  bool _hidden(HouseDevice device, RoomPlan room, Map<WallPlan, double> walls) {
+    final spot = device.spot!;
+    if (!spot.onWall) return false;
+    final behind = spot.faces.opposite;
+    final wall = scene.house.walls.where((wall) {
       final into = wall.after == room.id ? wall.side.opposite : wall.side;
       if (wall.after != room.id && wall.before != room.id) return false;
       if (into != behind) return false;
-      final at = wall.isAcross ? device.spot.x : device.spot.y;
+      final at = wall.isAcross ? spot.x : spot.y;
       return at >= (wall.isAcross ? wall.x0 : wall.y0) &&
           at <= (wall.isAcross ? wall.x1 : wall.y1);
     }).firstOrNull;
-    return wall != null && walls[wall]! < device.spot.z + 0.2;
+    return wall != null && walls[wall]! < spot.z + 0.2;
   }
 
   // --------------------------------------------------------- names and pins
@@ -775,22 +730,21 @@ class HousePainter extends CustomPainter {
 
   void _names(Canvas canvas, Projection view) {
     final any = scene.anyFocus;
+    final style = scene.labelStyle;
     for (final room in scene.rooms) {
-      final alpha = 1 - any * (1 - scene.focusOf(room.plan.id));
+      final alpha = 1 - any * (1 - scene.focusOf(room.id));
       if (alpha < 0.03) continue;
-      final (x, y) = room.plan.label;
-      final at = view.point(x, y, 0);
+      final at = view.point(room.labelAt.dx, room.labelAt.dy, 0);
       if (at == null) continue;
       final size = HouseScene.nameSize(view);
       final text = _text(
         room.name,
         room.name,
-        TextStyle(
-          fontFamily: 'GEG',
-          package: 'godrej_one_sdk',
+        style.copyWith(
           fontSize: (size * 2).round() / 2,
-          fontWeight: FontWeight.w700,
-          color: Color.fromRGBO(74, 43, 69, (alpha * 8.5).round() / 10),
+          color: (style.color ?? const Color(0xFF4A2B45)).withValues(
+            alpha: (alpha * 8.5).round() / 10,
+          ),
         ),
       );
       text.paint(canvas, at - Offset(text.width / 2, text.height / 2));
@@ -806,18 +760,26 @@ class HousePainter extends CustomPainter {
     for (final (device, centre, r) in placed) {
       final shown = scene.pins[device.id] ?? 1;
       if (shown < 0.03) continue;
-      _pin(canvas, device, centre, r, math.min(1, shown));
+      _pin(
+        canvas,
+        device.icon,
+        scene.theme.pin(device.tone),
+        centre,
+        r,
+        math.min(1, shown),
+      );
     }
   }
 
   static void _pin(
     Canvas canvas,
-    HouseDevice device,
+    IconData icon,
+    PinColors colors,
     Offset centre,
     double r,
     double alpha,
   ) {
-    Color tint(int color) => Color(color).withValues(alpha: alpha);
+    Color tint(Color color) => color.withValues(alpha: alpha);
     final tip = centre.translate(0, r * 1.5);
     canvas.drawOval(
       Rect.fromCenter(center: tip, width: r * 0.8, height: r * 0.36),
@@ -847,16 +809,15 @@ class HousePainter extends CustomPainter {
       )
       ..close();
     canvas
-      ..drawPath(drop, Paint()..color = tint(device.tone.fill))
+      ..drawPath(drop, Paint()..color = tint(colors.fill))
       ..drawPath(
         drop,
         Paint()
-          ..color = tint(device.tone.rim)
+          ..color = tint(colors.rim)
           ..style = PaintingStyle.stroke
           ..strokeJoin = StrokeJoin.round
           ..strokeWidth = r * 0.12,
       );
-    final icon = device.icon;
     final glyph = _text(
       icon,
       String.fromCharCode(icon.codePoint),
@@ -865,9 +826,7 @@ class HousePainter extends CustomPainter {
         package: icon.fontPackage,
         fontSize: (r * 2.4).round() / 2,
         height: 1,
-        color: Color(
-          device.tone.glyph,
-        ).withValues(alpha: (alpha * 10).round() / 10),
+        color: colors.glyph.withValues(alpha: (alpha * 10).round() / 10),
       ),
     );
     glyph.paint(canvas, centre - Offset(glyph.width / 2, glyph.height / 2));
@@ -897,14 +856,14 @@ class HousePainter extends CustomPainter {
     );
     return [
       for (final room in scene.rooms)
-        if (view.point(room.plan.label.$1, room.plan.label.$2, 0)
+        if (view.point(room.labelAt.dx, room.labelAt.dy, 0)
             case final Offset at)
-          button(room.plan.id, at, 24, room.name, () => onRoom(room)),
+          button('room ${room.id}', at, 24, room.name, () => onRoom(room)),
       for (final device in scene.devices)
         if ((scene.pins[device.id] ?? 1) >= 0.5)
           if (scene.pinOf(device, view) case final (Offset, double) pin)
             button(
-              device.id,
+              'device ${device.id}',
               pin.$1,
               math.max(pin.$2, 20),
               device.label,

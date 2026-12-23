@@ -4,55 +4,62 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 
-import 'package:godrej_one_sdk/home3d/camera.dart';
-import 'package:godrej_one_sdk/home3d/device_models.dart';
-import 'package:godrej_one_sdk/home3d/floor_plan.dart';
-import 'package:godrej_one_sdk/home3d/house_painter.dart';
+import 'package:home_3d/src/camera.dart';
+import 'package:home_3d/src/device_models.dart';
+import 'package:home_3d/src/floor_plan.dart';
+import 'package:home_3d/src/house_device.dart';
+import 'package:home_3d/src/house_painter.dart';
+import 'package:home_3d/src/theme.dart';
 
 /// The house, to turn, zoom and tap. It draws a frame only while something
 /// moves.
 ///
-/// What's picked — a [room], a [device] in it — belongs to the page; the
-/// camera flies there when it changes.
+/// What's picked — a [room], a [device] in it — belongs to your page; the
+/// camera flies there when it changes. The view fills the space it's given
+/// and has no background of its own.
 class Home3DView extends StatefulWidget {
   const Home3DView({
     super.key,
-    required this.rooms,
-    required this.devices,
+    required this.house,
+    this.devices = const [],
+    this.theme = const Home3DTheme(),
     this.room,
     this.device,
-    this.plan = false,
+    this.flat = false,
     this.highlighted,
     this.padding = EdgeInsets.zero,
     this.resets = 0,
-    required this.onRoom,
-    required this.onDevice,
-    required this.onOutside,
+    this.onRoom,
+    this.onDevice,
+    this.onOutside,
   });
 
-  final List<HouseRoom> rooms;
+  final FloorPlan house;
   final List<HouseDevice> devices;
+  final Home3DTheme theme;
 
   /// The id of the picked room and device.
   final String? room, device;
 
-  /// Seen from straight above.
-  final bool plan;
+  /// Seen from straight above, as a flat plan.
+  final bool flat;
 
   /// The devices to point out; `null` for all.
   final Set<String>? highlighted;
 
-  /// What the page covers of the view.
+  /// What your page covers of the view, with a panel or buttons: the house
+  /// is framed in the rest.
   final EdgeInsets padding;
 
   /// Raise it to bring the camera back to where it started.
   final int resets;
 
-  final ValueChanged<HouseRoom> onRoom;
-  final ValueChanged<HouseDevice> onDevice;
+  /// A tap on a room's floor, or on a device or its pin.
+  final ValueChanged<RoomPlan>? onRoom;
+  final ValueChanged<HouseDevice>? onDevice;
 
   /// A tap beside the house.
-  final VoidCallback onOutside;
+  final VoidCallback? onOutside;
 
   @override
   State<Home3DView> createState() => _Home3DViewState();
@@ -80,6 +87,19 @@ class _Home3DViewState extends State<Home3DView>
 
   bool _reduceMotion = false;
 
+  /// The app's own.
+  TextStyle _font = const TextStyle();
+
+  TextStyle get _labelStyle {
+    final style = widget.theme.labelStyle;
+    return style.fontFamily != null
+        ? style
+        : style.copyWith(
+            fontFamily: _font.fontFamily,
+            fontFamilyFallback: _font.fontFamilyFallback,
+          );
+  }
+
   /// The farthest out the camera goes.
   double _homeDistance = 30;
 
@@ -87,19 +107,25 @@ class _Home3DViewState extends State<Home3DView>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _reduceMotion = MediaQuery.disableAnimationsOf(context);
+    _font = DefaultTextStyle.of(context).style;
+    if (!_scene.size.isEmpty) _update();
   }
 
   @override
   void didUpdateWidget(Home3DView old) {
     super.didUpdateWidget(old);
     if (_scene.size.isEmpty) return;
-    final reset = old.resets != widget.resets;
+    // A plan made anew on every build is still the same house.
+    final reset =
+        old.resets != widget.resets ||
+        old.house.width != widget.house.width ||
+        old.house.depth != widget.house.depth;
     if (reset ||
         old.room != widget.room ||
         old.device != widget.device ||
-        old.plan != widget.plan ||
+        old.flat != widget.flat ||
         old.padding != widget.padding) {
-      _flyTo(_poseFor(reset: reset || old.plan != widget.plan));
+      _flyTo(_poseFor(reset: reset || old.flat != widget.flat));
     }
     _update();
   }
@@ -125,8 +151,8 @@ class _Home3DViewState extends State<Home3DView>
   CameraPose _poseFor({bool reset = false}) {
     final current = _to ?? _scene.pose;
     final kept = reset || current.pitch > _maxPitch ? null : current;
-    final yaw = widget.plan ? 0.0 : kept?.yaw ?? _homeYaw;
-    final pitch = widget.plan
+    final yaw = widget.flat ? 0.0 : kept?.yaw ?? _homeYaw;
+    final pitch = widget.flat
         ? CameraPose.straightDown
         : kept?.pitch ?? _homePitch;
     CameraPose frame(Bounds box, double yaw, double pitch) =>
@@ -138,17 +164,20 @@ class _Home3DViewState extends State<Home3DView>
           area: _area,
         );
 
-    final room = widget.room == null ? null : FloorPlan.room(widget.room!);
-    final device = widget.devices
-        .where((d) => d.id == widget.device)
-        .firstOrNull;
-    if (device != null) {
-      final pin = device.spot.pin;
+    final room = widget.room == null ? null : widget.house.room(widget.room!);
+    final spot = widget.device == null
+        ? null
+        : placeDevices(
+            widget.house,
+            widget.devices,
+          ).where((d) => d.id == widget.device).firstOrNull?.spot;
+    if (spot != null) {
+      final pin = spot.pin;
       const r = 1.25;
       return frame(
         Bounds(pin.x - r, pin.y - r, pin.z - 1, pin.x + r, pin.y + r, pin.z),
-        widget.plan ? 0 : _towards(device.spot.faces, yaw),
-        widget.plan ? pitch : math.min(pitch, 0.78),
+        widget.flat ? 0 : _towards(spot.faces, yaw),
+        widget.flat ? pitch : math.min(pitch, 0.78),
       );
     }
     if (room != null) {
@@ -156,10 +185,10 @@ class _Home3DViewState extends State<Home3DView>
       return frame(
         Bounds(b.minX, b.minY, 0, b.maxX, b.maxY, 1.7),
         yaw,
-        widget.plan ? pitch : math.min(pitch, 0.82),
+        widget.flat ? pitch : math.min(pitch, 0.82),
       );
     }
-    final home = frame(FloorPlan.bounds, yaw, pitch);
+    final home = frame(widget.house.bounds, yaw, pitch);
     _homeDistance = home.distance;
     return home;
   }
@@ -189,9 +218,9 @@ class _Home3DViewState extends State<Home3DView>
 
   /// The camera within its limits: never lost, never upside down.
   CameraPose _limited(CameraPose pose) {
-    const b = FloorPlan.bounds;
+    final b = widget.house.bounds;
     return pose.copyWith(
-      pitch: widget.plan
+      pitch: widget.flat
           ? CameraPose.straightDown
           : pose.pitch.clamp(_minPitch, _maxPitch),
       distance: pose.distance.clamp(_homeDistance * 0.2, _homeDistance * 1.3),
@@ -254,7 +283,7 @@ class _Home3DViewState extends State<Home3DView>
     if (mounted) setState(() {});
   }
 
-  double _roomFocus(HouseRoom room) => room.plan.id == widget.room ? 1 : 0;
+  double _roomFocus(RoomPlan room) => room.id == widget.room ? 1 : 0;
 
   double _pinSize(HouseDevice device) {
     if (device.id == widget.device) return 1.28;
@@ -282,7 +311,7 @@ class _Home3DViewState extends State<Home3DView>
     }
 
     for (final room in _scene.rooms) {
-      final id = room.plan.id;
+      final id = room.id;
       _scene.focus[id] = step(_scene.focusOf(id), _roomFocus(room), 0.6);
     }
     for (final device in _scene.devices) {
@@ -307,18 +336,21 @@ class _Home3DViewState extends State<Home3DView>
   /// Takes over the page's rooms and devices, and sets off towards them.
   void _update({bool atOnce = false}) {
     _scene
-      ..rooms = widget.rooms
-      ..devices = widget.devices;
-    final ids = {for (final device in widget.devices) device.id};
+      ..house = widget.house
+      ..theme = widget.theme
+      ..labelStyle = _labelStyle
+      ..devices = placeDevices(widget.house, widget.devices);
+    final ids = {for (final device in _scene.devices) device.id};
     _scene.looks.removeWhere((id, _) => !ids.contains(id));
-    for (final device in widget.devices) {
+    _scene.pins.removeWhere((id, _) => !ids.contains(id));
+    for (final device in _scene.devices) {
       _scene.looks[device.id] ??= device.look;
     }
     if (atOnce || _reduceMotion) {
-      for (final room in widget.rooms) {
-        _scene.focus[room.plan.id] = _roomFocus(room);
+      for (final room in _scene.rooms) {
+        _scene.focus[room.id] = _roomFocus(room);
       }
-      for (final device in widget.devices) {
+      for (final device in _scene.devices) {
         _scene.looks[device.id] = device.look;
         _scene.pins[device.id] = _pinSize(device);
       }
@@ -364,7 +396,7 @@ class _Home3DViewState extends State<Home3DView>
   void _move(ScaleUpdateDetails details) {
     var pose = _scene.pose;
     final finger = details.localFocalPoint;
-    if (details.pointerCount < 2 && !widget.plan) {
+    if (details.pointerCount < 2 && !widget.flat) {
       final d = details.focalPointDelta;
       _scene.pose = _limited(
         pose.copyWith(
@@ -378,7 +410,7 @@ class _Home3DViewState extends State<Home3DView>
       pose = _limited(
         pose.copyWith(
           distance: pose.distance * _scale / details.scale,
-          yaw: widget.plan ? null : pose.yaw + (details.rotation - _rotation),
+          yaw: widget.flat ? null : pose.yaw + (details.rotation - _rotation),
         ),
       );
       _scale = details.scale;
@@ -399,7 +431,7 @@ class _Home3DViewState extends State<Home3DView>
   double get _turnRate => math.pi / math.max(300, _scene.size.shortestSide);
 
   void _end(ScaleEndDetails details) {
-    if (details.pointerCount == 0 && !widget.plan && !_reduceMotion) {
+    if (details.pointerCount == 0 && !widget.flat && !_reduceMotion) {
       final v = details.velocity.pixelsPerSecond;
       final spin = Offset(v.dx, v.dy * 0.5) * _turnRate;
       if (_scale == 1 && spin.distance > 0.4) {
@@ -414,11 +446,11 @@ class _Home3DViewState extends State<Home3DView>
   void _tap(TapUpDetails details) {
     final at = details.localPosition;
     if (_scene.deviceAt(at) case final device?) {
-      widget.onDevice(device);
+      widget.onDevice?.call(device);
     } else if (_scene.roomAt(at) case final room?) {
-      widget.onRoom(room);
+      widget.onRoom?.call(room);
     } else {
-      widget.onOutside();
+      widget.onOutside?.call();
     }
   }
 
@@ -440,8 +472,8 @@ class _Home3DViewState extends State<Home3DView>
               size: Size.infinite,
               painter: HousePainter(
                 _scene,
-                onRoom: widget.onRoom,
-                onDevice: widget.onDevice,
+                onRoom: (room) => widget.onRoom?.call(room),
+                onDevice: (device) => widget.onDevice?.call(device),
               ),
             ),
           ),

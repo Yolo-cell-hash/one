@@ -2,7 +2,7 @@ import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui';
 
-import 'package:godrej_one_sdk/home3d/camera.dart';
+import 'package:home_3d/src/camera.dart';
 
 /// Something with a place in the drawing order.
 abstract class Solid {
@@ -108,10 +108,10 @@ class Prism implements Solid {
         x0,
         y0,
         z1,
-        shade(color, sideLight(nx / length, ny / length), fade),
+        out.shade(color, sideLight(nx / length, ny / length), fade),
       );
     }
-    if (eye.z > z1) out.top(outline, z1, shade(topColor, 1, fade));
+    if (eye.z > z1) out.top(outline, z1, out.shade(topColor, 1, fade));
   }
 }
 
@@ -132,12 +132,9 @@ class SolidGroup implements Solid {
 /// left, softly.
 double sideLight(double nx, double ny) => 0.9 + 0.045 * ny + 0.025 * nx;
 
-/// The page behind the house, which faded things blend into.
-const pageColor = 0xFFFAFAFA;
-
 /// [color] under [light], 1 being full. Shadows lean to violet rather than
-/// grey, and [fade] blends the result into the page.
-int shade(int color, double light, double fade) {
+/// grey, and [fade] blends the result into [page].
+int _shade(int color, double light, double fade, int page) {
   final a = color >>> 24;
   var r = (color >> 16) & 0xFF, g = (color >> 8) & 0xFF, b = color & 0xFF;
   final dark = 1 - light;
@@ -145,9 +142,9 @@ int shade(int color, double light, double fade) {
   g = (g * (1 - dark * 1.16)).round();
   b = (b * (1 - dark * 0.86)).round();
   if (fade > 0) {
-    r += ((((pageColor >> 16) & 0xFF) - r) * fade).round();
-    g += ((((pageColor >> 8) & 0xFF) - g) * fade).round();
-    b += (((pageColor & 0xFF) - b) * fade).round();
+    r += ((((page >> 16) & 0xFF) - r) * fade).round();
+    g += ((((page >> 8) & 0xFF) - g) * fade).round();
+    b += (((page & 0xFF) - b) * fade).round();
   }
   return (a << 24) |
       (r.clamp(0, 255) << 16) |
@@ -174,14 +171,22 @@ class MeshBuffer {
   /// The camera it's drawn for.
   Projection view;
 
+  /// What's behind the house, which faded things blend into.
+  int page = 0xFFFAFAFA;
+
+  /// [color] under [light], blended into the page by [fade].
+  int shade(int color, double light, double fade) =>
+      _shade(color, light, fade, page);
+
   Float32List _points = Float32List(12000);
   Int32List _colors = Int32List(6000);
   int _count = 0;
 
   int get triangles => _count ~/ 3;
 
-  void clear(Projection next) {
+  void clear(Projection next, {required int page}) {
     view = next;
+    this.page = page;
     _count = 0;
   }
 
