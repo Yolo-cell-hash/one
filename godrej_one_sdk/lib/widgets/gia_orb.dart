@@ -7,11 +7,10 @@ import 'package:flutter/scheduler.dart';
 
 import 'package:godrej_one_sdk/screens/assistant_screen.dart';
 
-/// Gia's face: a ball of dark glass with light folding slowly inside it,
+/// Gia's face: a ball of light, folding slowly in on itself,
 /// drawn by `shaders/gia_orb.frag`.
 ///
-/// While [animated] it flows and breathes, one breath every
-/// [_loop] / 10. Otherwise, and when the phone asks for reduced motion, it
+/// While [animated] it flows, and beats like a calm heart. Otherwise, and when the phone asks for reduced motion, it
 /// is a still of the same orb. Until the shader has loaded, or where it
 /// can't, it's the picture it was modelled on.
 class GiaOrb extends StatefulWidget {
@@ -28,11 +27,17 @@ class GiaOrb extends StatefulWidget {
 }
 
 /// One full round of the motion, after which it repeats without a seam.
-const _loop = Duration(seconds: 50);
+const _loop = Duration(seconds: 36);
 
-/// The motion is slow enough that 30 frames a second look smooth, and far
-/// lighter on the battery than the screen's full rate.
-const _frame = Duration(milliseconds: 32);
+/// Heartbeats in one round: one every two seconds.
+const _beats = 18;
+
+/// How much bigger the ball gets at the top of a beat.
+const _swell = 0.075;
+
+/// About 60 frames a second: smooth for the beat, and lighter on the battery
+/// than the full rate of a 120 Hz screen.
+const _frame = Duration(milliseconds: 12);
 
 /// The still orb's place in the loop.
 const _stillPhase = 0.35;
@@ -181,17 +186,25 @@ class _OrbPainter extends CustomPainter {
   /// Lets the glow spill past the ball.
   final bool halo;
 
+  /// A quick swell, then a slower settling, from 0 to 1 and back.
+  static double _pulseAt(double beat) => beat < 0.3
+      ? Curves.easeInOutSine.transform(beat / 0.3)
+      : 1 - Curves.easeInOutSine.transform((beat - 0.3) / 0.7);
+
   @override
   void paint(Canvas canvas, Size size) {
-    final breath = halo ? 0.5 + 0.5 * math.sin(10 * phase.value) : 0.0;
-    // The ball itself swells a touch with each breath.
-    final radius = size.width / 2 * (1 + 0.028 * breath);
+    final beat = halo ? phase.value * _beats / (2 * math.pi) % 1 : 0.0;
+    final pulse = halo ? _pulseAt(beat) : 0.0;
+    final radius = size.width / 2 * (1 + _swell * pulse);
     final side = halo ? radius * 2 * (1 + _haloReach) : size.width;
     shader
       ..setFloat(0, side)
       ..setFloat(1, radius)
       ..setFloat(2, phase.value)
-      ..setFloat(3, halo ? 1 : 0);
+      ..setFloat(3, halo ? 1 : 0)
+      // A still orb glows as it does partway through a beat.
+      ..setFloat(4, halo ? pulse : 0.4)
+      ..setFloat(5, beat);
     canvas
       ..save()
       ..translate((size.width - side) / 2, (size.height - side) / 2)

@@ -1,7 +1,8 @@
 #version 460 core
 
 // Gia's orb: a glowing pink core inside folded veils of violet, magenta and
-// blue light, in a dark glass ball. Drawn from the still image's look.
+// blue light. Its colours run right to the edge, with no dark glass around
+// them. Drawn from the still image's look.
 
 #include <flutter/runtime_effect.glsl>
 
@@ -18,10 +19,16 @@ uniform float uPhase;
 // How much light spills past the ball, 0 to 1.
 uniform float uHalo;
 
+// The heartbeat: how swollen the orb is, 0 to 1, and how far through the beat
+// it is, 0 to 1.
+uniform float uPulse;
+uniform float uBeat;
+
 out vec4 fragColor;
 
-const vec3 NIGHT = vec3(0.030, 0.035, 0.160);
-const vec3 DUSK = vec3(0.200, 0.070, 0.480);
+const vec3 DEEP = vec3(0.330, 0.130, 0.800);
+const vec3 EDGE_WARM = vec3(0.600, 0.300, 0.980);
+const vec3 EDGE_COOL = vec3(0.360, 0.500, 1.000);
 const vec3 VIOLET = vec3(0.400, 0.200, 0.960);
 const vec3 MAGENTA = vec3(0.920, 0.250, 0.960);
 const vec3 AZURE = vec3(0.260, 0.580, 1.000);
@@ -51,16 +58,15 @@ void main() {
   float r = length(p);
   float t = uPhase;
 
-  // One slow breath every tenth of the loop.
-  float breath = 0.5 + 0.5 * sin(10.0 * t);
+  float breath = uPulse;
 
-  // Outside the ball: a faint violet halo that swells with the breath.
+  // Outside the ball: a faint violet halo that swells with the beat.
   float reach = max(r - 1.0, 0.0);
-  float halo = exp(-reach * (10.0 - 2.5 * breath)) * (0.16 + 0.14 * breath) *
+  float halo = exp(-reach * (11.0 - 4.5 * breath)) * (0.14 + 0.30 * breath) *
                (1.0 - smoothstep(0.20, 0.40, reach)) * uHalo;
   vec4 outside = vec4(vec3(0.62, 0.30, 0.98) * halo, halo);
 
-  float ball = 1.0 - smoothstep(1.0 - 1.5 * px, 1.0, r);
+  float ball = 1.0 - smoothstep(1.0 - max(0.035, 1.5 * px), 1.0, r);
   if (ball <= 0.0) {
     fragColor = outside;
     return;
@@ -87,10 +93,9 @@ void main() {
 
   // Which side of the ball faces the blue light: one side, slowly circling.
   float cool = smoothstep(-0.35, 1.0, sin(a + 1.2 + t));
-  float swell = 0.025 * breath;
+  float swell = 0.050 * breath;
 
-  vec3 col = mix(DUSK, NIGHT, smoothstep(0.50, 0.98, r));
-  col += vec3(0.0, 0.07, 0.16) * cool * smoothstep(0.6, 1.0, r);
+  vec3 col = mix(DEEP, mix(EDGE_WARM, EDGE_COOL, cool), smoothstep(0.55, 1.0, r));
 
   float d1 = 0.900 + swell - length(q1) +
              0.150 * folds(a1, 0.4 + 3.0 * t, 1.1 - 2.0 * t, 2.0 * t);
@@ -109,7 +114,7 @@ void main() {
   col += veil(d3, mix(MAGENTA, AZURE, 0.25 + 0.75 * cool), l3, weave) * 0.80;
 
   // The core: an uneven, breathing shape of vivid pink light.
-  float d = 0.600 + 0.030 * breath - s +
+  float d = 0.570 + 0.085 * breath - s +
             0.085 * folds(ac, 2.4 + 3.0 * t, 5.1 - 2.0 * t, 0.7 + 2.0 * t);
   float fill = smoothstep(-0.02, 0.06, d);
 
@@ -129,14 +134,16 @@ void main() {
                          0.35 * sin(ac * 3.0 + 0.4 + 3.0 * t));
   vec3 flare = mix(vec3(1.0, 0.72, 1.0), vec3(0.62, 0.90, 1.0), cool);
   float wide = exp(-abs(d) * mix(30.0, 9.5, arc));
-  col += flare * wide * (0.22 + 0.72 * arc + 0.10 * breath);
+  col += flare * wide * (0.20 + 0.66 * arc + 0.30 * breath);
   col += vec3(exp(-abs(d) * 55.0) * (0.35 + 0.65 * arc));
 
-  // The glass: a little darker toward its edge, with a thin rim of light.
-  col *= 1.0 - 0.38 * smoothstep(0.86, 1.0, r);
-  col += vec3(0.30, 0.34, 0.90) * 0.30 * smoothstep(0.93, 1.0, r) *
-         (0.5 - 0.5 * p.y / max(r, 0.001));
-  // And a soft reflection of the room at the upper left.
+  // Each beat sends a soft wave of light from the core out to the glass.
+  float wave = smoothstep(0.06, 0.20, uBeat) * (1.0 - smoothstep(0.35, 0.72, uBeat));
+  float front = mix(0.58, 1.06, smoothstep(0.06, 0.72, uBeat));
+  col += mix(vec3(0.72, 0.36, 1.0), AZURE, 0.6 * cool) *
+         exp(-abs(r - front) * 16.0) * wave * 0.75 * uHalo;
+
+  // A soft reflection of the room at the upper left.
   vec2 h = p - vec2(-0.42, -0.68);
   col += vec3(0.75, 0.80, 1.0) * 0.12 * exp(-dot(h, h) * 24.0);
 
