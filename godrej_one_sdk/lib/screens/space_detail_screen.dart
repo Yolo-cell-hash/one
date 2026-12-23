@@ -5,6 +5,7 @@ import 'package:provider/provider.dart';
 
 import 'package:godrej_one_sdk/models/photo.dart';
 import 'package:godrej_one_sdk/models/space.dart';
+import 'package:godrej_one_sdk/providers/device_states.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
@@ -12,9 +13,9 @@ import 'package:godrej_one_sdk/widgets/device_control_panel.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
 import 'package:godrej_one_sdk/widgets/greeting_header.dart';
 import 'package:godrej_one_sdk/widgets/space_photo_sheet.dart';
+import 'package:godrej_one_sdk/widgets/space_toggle.dart';
 
 const _brand = Color(0xFF810055);
-const _onBorder = Color(0xFF8DFC63);
 
 const _cardText = TextStyle(
   color: _brand,
@@ -89,8 +90,6 @@ class _InstantOpenRoute<T> extends MaterialPageRoute<T> {
 }
 
 class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
-  bool _isOn = true;
-
   /// The device whose controls are showing; `null` shows the room
   /// overview.
   late SpaceDevice? _device = widget.initialDevice;
@@ -102,7 +101,7 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
     final store = context.read<ProfileStore>();
     final room = demoSpaces.firstWhere((s) => s.id == widget.space.listedId);
     final device = _device;
-    final deviceKey = device == null ? null : widget.space.photoKeyOf(device);
+    final deviceKey = device == null ? null : widget.space.deviceKeyOf(device);
     final name = device?.cardTitle ?? room.label;
     final current = deviceKey == null
         ? store.spacePhoto(room.id)
@@ -112,11 +111,7 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
         device != null &&
         (device.backdrop == null || store.spacePhoto(room.id) != null);
     void setPhoto(String? photo) => deviceKey == null
-        ? store.setSpacePhoto(
-            room.id,
-            photo,
-            deviceKeys: devicePhotoKeysIn(room.id),
-          )
+        ? store.setSpacePhoto(room.id, photo, deviceKeys: deviceKeysIn(room.id))
         : store.setDevicePhoto(deviceKey, photo);
 
     final choice = await showSpacePhotoSheet(
@@ -175,11 +170,13 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
           (store) =>
               (device == null
                   ? null
-                  : store.devicePhoto(space.photoKeyOf(device))) ??
+                  : store.devicePhoto(space.deviceKeyOf(device))) ??
               store.spacePhoto(space.listedId),
         ) ??
         device?.backdrop ??
         space.image;
+
+    final states = context.watch<DeviceStates>();
 
     // Back (button or gesture) first closes an open device, then leaves
     // the room.
@@ -324,16 +321,17 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
                                       ),
                                     ),
                                     // Sits level with the room name, as in the design.
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 30,
+                                    if (space.switchedKeys.isNotEmpty)
+                                      Padding(
+                                        padding: const EdgeInsets.only(
+                                          bottom: 30,
+                                        ),
+                                        child: SpaceToggle(
+                                          value: states.isRoomOn(space),
+                                          onChanged: (on) =>
+                                              states.setRoomOn(space, on),
+                                        ),
                                       ),
-                                      child: _SpaceToggle(
-                                        value: _isOn,
-                                        onChanged: (value) =>
-                                            setState(() => _isOn = value),
-                                      ),
-                                    ),
                                   ],
                                 ),
                               ),
@@ -356,7 +354,11 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
                                           device: space.devices[i - 1],
                                           height: cardHeight,
                                           width: cardHeight * 1.45,
-                                          isOn: _isOn,
+                                          isOn: states.isOn(
+                                            space.deviceKeyOf(
+                                              space.devices[i - 1],
+                                            ),
+                                          ),
                                           onTap: () {
                                             final tapped = space.devices[i - 1];
                                             if (tapped.comingSoon) {
@@ -376,7 +378,10 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
                         : Padding(
                             key: ValueKey(device),
                             padding: const EdgeInsets.symmetric(horizontal: 17),
-                            child: DeviceControlPanel(device: device),
+                            child: DeviceControlPanel(
+                              device: device,
+                              deviceKey: space.deviceKeyOf(device),
+                            ),
                           ),
                   ),
                 ),
@@ -420,7 +425,7 @@ class _DeviceCard extends StatelessWidget {
   final double height, width;
   final VoidCallback onTap;
 
-  /// The room's master switch — off fades the devices.
+  /// A device that's switched off is faded.
   final bool isOn;
 
   @override
@@ -485,47 +490,6 @@ class _DeviceCard extends StatelessWidget {
               ),
             ),
           ],
-        ),
-      ),
-    );
-  }
-}
-
-/// Compact pill switch in the app's "active = green outline" language
-/// (same as the AI-mode toggle on Customize): white track, brand-colored
-/// thumb, and only the border changes color.
-class _SpaceToggle extends StatelessWidget {
-  const _SpaceToggle({required this.value, required this.onChanged});
-
-  final bool value;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => onChanged(!value),
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 200),
-        curve: Curves.easeOut,
-        width: 40,
-        height: 22,
-        padding: const EdgeInsets.all(2.5),
-        decoration: BoxDecoration(
-          color: Colors.white,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: value ? _onBorder : const Color(0xFFD9D9D9),
-            width: value ? 2 : 1,
-          ),
-        ),
-        child: AnimatedAlign(
-          duration: const Duration(milliseconds: 200),
-          curve: Curves.easeOut,
-          alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-          child: const DecoratedBox(
-            decoration: BoxDecoration(color: _brand, shape: BoxShape.circle),
-            child: SizedBox(width: 14, height: 14),
-          ),
         ),
       ),
     );

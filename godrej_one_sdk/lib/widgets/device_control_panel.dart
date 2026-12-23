@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:godrej_one_sdk/models/space.dart';
 import 'package:godrej_one_sdk/models/trail_device.dart';
+import 'package:godrej_one_sdk/providers/device_states.dart';
 import 'package:godrej_one_sdk/screens/device_activity_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
@@ -35,9 +37,16 @@ const _labelStyle = TextStyle(
 ///
 /// So a new device needs only data, not a new screen.
 class DeviceControlPanel extends StatelessWidget {
-  const DeviceControlPanel({super.key, required this.device});
+  const DeviceControlPanel({
+    super.key,
+    required this.device,
+    required this.deviceKey,
+  });
 
   final SpaceDevice device;
+
+  /// Its [Space.deviceKeyOf].
+  final String deviceKey;
 
   @override
   Widget build(BuildContext context) {
@@ -77,8 +86,9 @@ class DeviceControlPanel extends StatelessWidget {
       children: [
         Expanded(
           child: Center(
-            child: RoundHoldToUnlock(
-              target: _lockTarget(device.name),
+            child: DeviceLockButton(
+              device: device,
+              deviceKey: deviceKey,
               size: (w * 0.36).clamp(124.0, 160.0),
             ),
           ),
@@ -133,7 +143,11 @@ class DeviceControlPanel extends StatelessWidget {
         Expanded(
           child: Align(
             alignment: const Alignment(0, 0.55),
-            child: LockerHoldToUnlock(size: (w * 0.31).clamp(116.0, 140.0)),
+            child: DeviceLockButton(
+              device: device,
+              deviceKey: deviceKey,
+              size: (w * 0.31).clamp(116.0, 140.0),
+            ),
           ),
         ),
         for (var i = 0; i < tiles.length; i += 2) ...[
@@ -223,50 +237,14 @@ class DeviceControlPanel extends StatelessWidget {
         return [_LiveView(title: device.name)];
       case DeviceKind.light:
         return [
-          _TogglePill(
-            key: ValueKey('${device.name}-power'),
-            icon: Icons.power_settings_new,
-            onTitle: '${device.name} · On',
-            offTitle: '${device.name} · Off',
-            onSubtitle: 'Tap to switch off',
-            offSubtitle: 'Tap to switch on',
-          ),
-          const _BrightnessCard(),
+          DevicePowerPill(device: device, deviceKey: deviceKey),
+          DeviceBrightnessCard(deviceKey: deviceKey),
         ];
       case DeviceKind.appliance:
-        return [
-          _TogglePill(
-            key: ValueKey('${device.name}-power'),
-            icon: Icons.power_settings_new,
-            onTitle: '${device.name} · On',
-            offTitle: '${device.name} · Off',
-            onSubtitle: 'Tap to switch off',
-            offSubtitle: 'Tap to switch on',
-          ),
-        ];
+        return [DevicePowerPill(device: device, deviceKey: deviceKey)];
       case DeviceKind.sensor:
-        return [
-          _TogglePill(
-            key: ValueKey('${device.name}-armed'),
-            icon: Icons.shield_outlined,
-            onIcon: Icons.shield,
-            onTitle: '${device.name} · Armed',
-            offTitle: '${device.name} · Disarmed',
-            onSubtitle: 'You’ll be alerted on any trigger',
-            offSubtitle: 'Tap to arm',
-          ),
-        ];
+        return [DevicePowerPill(device: device, deviceKey: deviceKey)];
     }
-  }
-
-  /// "Main Door Lock" → "main door", for the unlock hint.
-  /// "Main Door Lock" → "main door"; a model name like "GSL D1" is kept
-  /// as written.
-  static String _lockTarget(String name) {
-    final lower = name.toLowerCase();
-    return lower.endsWith(' lock')
-        ? lower.substring(0, lower.length - 5)
-        : name;
   }
 }
 
@@ -500,29 +478,100 @@ class _LiveView extends StatelessWidget {
   }
 }
 
-/// Glass pill with a round button on the left; tap anywhere to flip it.
-/// The green outline marks "on", matching the rest of the app.
-class _TogglePill extends StatefulWidget {
-  const _TogglePill({
+/// A lock's hold-to-unlock button: a door lock's, which locks itself again,
+/// or a locker's, which stays open until it's tapped.
+class DeviceLockButton extends StatelessWidget {
+  const DeviceLockButton({
     super.key,
-    required this.icon,
-    this.onIcon,
-    required this.onTitle,
-    required this.offTitle,
-    required this.onSubtitle,
-    required this.offSubtitle,
+    required this.device,
+    required this.deviceKey,
+    required this.size,
   });
 
-  final IconData icon;
-  final IconData? onIcon;
-  final String onTitle, offTitle, onSubtitle, offSubtitle;
+  final SpaceDevice device;
+  final String deviceKey;
+  final double size;
 
   @override
-  State<_TogglePill> createState() => _TogglePillState();
+  Widget build(BuildContext context) {
+    final states = context.watch<DeviceStates>();
+    if (device.lockerStyle) {
+      return LockerHoldToUnlock(
+        size: size,
+        unlocked: states.isUnlocked(deviceKey),
+        onUnlocked: () => states.unlock(deviceKey, after: null),
+        onLocked: () => states.lock(deviceKey),
+      );
+    }
+    return RoundHoldToUnlock(
+      target: _target(device.name),
+      size: size,
+      secondsLeft: states.secondsLeft(deviceKey),
+      onUnlocked: () => states.unlock(deviceKey),
+    );
+  }
+
+  /// "Main Door Lock" → "main door"; a model name like "GSL D1" is kept
+  /// as written.
+  static String _target(String name) {
+    final lower = name.toLowerCase();
+    return lower.endsWith(' lock')
+        ? lower.substring(0, lower.length - 5)
+        : name;
+  }
 }
 
-class _TogglePillState extends State<_TogglePill> {
-  bool _on = true;
+/// The big switch of a light or an appliance, or the one that arms a
+/// sensor.
+class DevicePowerPill extends StatelessWidget {
+  const DevicePowerPill({
+    super.key,
+    required this.device,
+    required this.deviceKey,
+  });
+
+  final SpaceDevice device;
+  final String deviceKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final states = context.watch<DeviceStates>();
+    final on = states.isOn(deviceKey);
+    void toggle() => states.setOn(deviceKey, !on);
+    return device.kind == DeviceKind.sensor
+        ? _TogglePill(
+            on: on,
+            onTap: toggle,
+            icon: Icons.shield_outlined,
+            onIcon: Icons.shield,
+            title: '${device.name} · ${on ? 'Armed' : 'Disarmed'}',
+            subtitle: on ? 'You’ll be alerted on any trigger' : 'Tap to arm',
+          )
+        : _TogglePill(
+            on: on,
+            onTap: toggle,
+            icon: Icons.power_settings_new,
+            title: '${device.name} · ${on ? 'On' : 'Off'}',
+            subtitle: on ? 'Tap to switch off' : 'Tap to switch on',
+          );
+  }
+}
+
+class _TogglePill extends StatelessWidget {
+  const _TogglePill({
+    required this.on,
+    required this.onTap,
+    required this.icon,
+    this.onIcon,
+    required this.title,
+    required this.subtitle,
+  });
+
+  final bool on;
+  final VoidCallback onTap;
+  final IconData icon;
+  final IconData? onIcon;
+  final String title, subtitle;
 
   @override
   Widget build(BuildContext context) {
@@ -533,9 +582,9 @@ class _TogglePillState extends State<_TogglePill> {
       height: height,
       width: double.infinity,
       padding: const EdgeInsets.all(8),
-      borderExists: _on,
+      borderExists: on,
       borderColor: _onBorder,
-      onTap: () => setState(() => _on = !_on),
+      onTap: onTap,
       child: Row(
         children: [
           AnimatedContainer(
@@ -544,11 +593,11 @@ class _TogglePillState extends State<_TogglePill> {
             height: knob,
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              color: _on ? _brand : Colors.white.withValues(alpha: 0.85),
+              color: on ? _brand : Colors.white.withValues(alpha: 0.85),
             ),
             child: Icon(
-              _on ? (widget.onIcon ?? widget.icon) : widget.icon,
-              color: _on ? Colors.white : _brand,
+              on ? (onIcon ?? icon) : icon,
+              color: on ? Colors.white : _brand,
               size: knob * 0.4,
             ),
           ),
@@ -559,7 +608,7 @@ class _TogglePillState extends State<_TogglePill> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  _on ? widget.onTitle : widget.offTitle,
+                  title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -572,7 +621,7 @@ class _TogglePillState extends State<_TogglePill> {
                 ),
                 const SizedBox(height: 3),
                 Text(
-                  _on ? widget.onSubtitle : widget.offSubtitle,
+                  subtitle,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: const TextStyle(
@@ -587,7 +636,7 @@ class _TogglePillState extends State<_TogglePill> {
           ),
           AnimatedOpacity(
             duration: const Duration(milliseconds: 200),
-            opacity: _on ? 1 : 0,
+            opacity: on ? 1 : 0,
             child: const Padding(
               padding: EdgeInsets.only(right: 12),
               child: Icon(Icons.check_circle, color: _green, size: 18),
@@ -599,18 +648,16 @@ class _TogglePillState extends State<_TogglePill> {
   }
 }
 
-class _BrightnessCard extends StatefulWidget {
-  const _BrightnessCard();
+/// A light's brightness slider.
+class DeviceBrightnessCard extends StatelessWidget {
+  const DeviceBrightnessCard({super.key, required this.deviceKey});
 
-  @override
-  State<_BrightnessCard> createState() => _BrightnessCardState();
-}
-
-class _BrightnessCardState extends State<_BrightnessCard> {
-  double _value = 0.7;
+  final String deviceKey;
 
   @override
   Widget build(BuildContext context) {
+    final states = context.watch<DeviceStates>();
+    final value = states.brightness(deviceKey);
     return GlassyContainer(
       width: double.infinity,
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 6),
@@ -622,7 +669,7 @@ class _BrightnessCardState extends State<_BrightnessCard> {
               const Icon(Icons.brightness_6_outlined, color: _brand, size: 20),
               const SizedBox(width: 10),
               const Expanded(child: Text('Brightness', style: _labelStyle)),
-              Text('${(_value * 100).round()}%', style: _labelStyle),
+              Text('${(value * 100).round()}%', style: _labelStyle),
             ],
           ),
           SliderTheme(
@@ -634,8 +681,8 @@ class _BrightnessCardState extends State<_BrightnessCard> {
               trackHeight: 4,
             ),
             child: Slider(
-              value: _value,
-              onChanged: (v) => setState(() => _value = v),
+              value: value,
+              onChanged: (v) => states.setBrightness(deviceKey, v),
             ),
           ),
         ],

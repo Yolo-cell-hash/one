@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
@@ -14,23 +13,25 @@ const _holdDuration = Duration(milliseconds: 1200);
 /// waits. Press and hold: the button sinks a little, the green ring sweeps
 /// round it and the phone ticks harder and faster; let go early and it
 /// rewinds. When the ring closes it knocks twice, ripples and springs open.
-/// After [relockAfter] it snaps locked again with a click.
+/// It snaps locked again with a click when [secondsLeft] runs out.
 class RoundHoldToUnlock extends StatefulWidget {
   const RoundHoldToUnlock({
     super.key,
     required this.target,
     this.size = 140,
-    this.relockAfter = const Duration(seconds: 7),
-    this.onUnlocked,
-    this.onLocked,
+    required this.secondsLeft,
+    required this.onUnlocked,
   });
 
   /// What gets unlocked, for the hint — "main door".
   final String target;
   final double size;
-  final Duration relockAfter;
-  final VoidCallback? onUnlocked;
-  final VoidCallback? onLocked;
+
+  /// While it's open, the seconds until it locks again; `null` when locked.
+  final int? secondsLeft;
+
+  /// The hold was completed: [secondsLeft] should start counting.
+  final VoidCallback onUnlocked;
 
   @override
   State<RoundHoldToUnlock> createState() => _RoundHoldToUnlockState();
@@ -55,13 +56,24 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
     duration: const Duration(milliseconds: 800),
   );
 
-  bool _unlocked = false;
-  int _secondsLeft = 0;
-  Timer? _ticker;
+  bool get _unlocked => widget.secondsLeft != null;
+
+  @override
+  void didUpdateWidget(RoundHoldToUnlock old) {
+    super.didUpdateWidget(old);
+    final wasUnlocked = old.secondsLeft != null;
+    if (_unlocked == wasUnlocked) return;
+    if (!_unlocked) {
+      // Snaps shut at once: the ring clears, a click and a ripple. Silent
+      // behind another page, which has a button of its own.
+      if (TickerMode.valuesOf(context).enabled) LockHaptics.locked();
+      _hold.value = 0;
+    }
+    _burst.forward(from: 0);
+  }
 
   @override
   void dispose() {
-    _ticker?.cancel();
     if (_hold.isAnimating) LockHaptics.stop();
     _hold.dispose();
     _idle.dispose();
@@ -94,30 +106,7 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
   void _onHoldStatus(AnimationStatus status) {
     if (status != AnimationStatus.completed || _unlocked) return;
     LockHaptics.unlocked();
-    setState(() {
-      _unlocked = true;
-      _secondsLeft = widget.relockAfter.inSeconds;
-    });
-    _burst.forward(from: 0);
-    widget.onUnlocked?.call();
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!mounted) return;
-      if (_secondsLeft <= 1) {
-        _lock();
-      } else {
-        setState(() => _secondsLeft--);
-      }
-    });
-  }
-
-  /// Snaps shut at once: the ring clears, a click and a ripple.
-  void _lock() {
-    _ticker?.cancel();
-    LockHaptics.locked();
-    setState(() => _unlocked = false);
-    _hold.value = 0;
-    _burst.forward(from: 0);
-    widget.onLocked?.call();
+    widget.onUnlocked();
   }
 
   @override
@@ -129,7 +118,7 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
         Semantics(
           button: true,
           label: _unlocked
-              ? 'Unlocked, locks again in $_secondsLeft seconds'
+              ? 'Unlocked, locks again in ${widget.secondsLeft} seconds'
               : 'Press and hold to unlock the ${widget.target}',
           child: Listener(
             behavior: HitTestBehavior.opaque,
@@ -182,9 +171,9 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
           duration: const Duration(milliseconds: 200),
           child: Text(
             _unlocked
-                ? 'Unlocked · Locks again in ${_secondsLeft}s'
+                ? 'Unlocked · Locks again in ${widget.secondsLeft}s'
                 : 'Press and hold to unlock the ${widget.target}',
-            key: ValueKey(_unlocked ? _secondsLeft : -1),
+            key: ValueKey(widget.secondsLeft),
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'GEG',

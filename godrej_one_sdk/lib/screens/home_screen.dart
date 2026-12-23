@@ -14,6 +14,7 @@ import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
 import 'package:godrej_one_sdk/screens/add_devices_screen.dart';
 import 'package:godrej_one_sdk/screens/epadlock/padlock_screen.dart';
+import 'package:godrej_one_sdk/screens/home_3d_screen.dart';
 import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/action_card.dart';
@@ -311,8 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
           actions: [
             HeaderButton(
               label: '3D view of your home',
-              onTap: () =>
-                  showElegantToast(context, '3D view of your home coming soon'),
+              onTap: () => Home3DScreen.open(context),
               child: Image.asset(
                 'images/home_3d.png',
                 package: 'godrej_one_sdk',

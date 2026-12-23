@@ -17,13 +17,19 @@ class LockerHoldToUnlock extends StatefulWidget {
   const LockerHoldToUnlock({
     super.key,
     this.size = 128,
-    this.onUnlocked,
-    this.onLocked,
+    required this.unlocked,
+    required this.onUnlocked,
+    required this.onLocked,
   });
 
   final double size;
-  final VoidCallback? onUnlocked;
-  final VoidCallback? onLocked;
+
+  final bool unlocked;
+
+  /// The hold was completed, or the open locker tapped: [unlocked] should
+  /// follow.
+  final VoidCallback onUnlocked;
+  final VoidCallback onLocked;
 
   @override
   State<LockerHoldToUnlock> createState() => _LockerHoldToUnlockState();
@@ -48,11 +54,17 @@ class _LockerHoldToUnlockState extends State<LockerHoldToUnlock>
     duration: const Duration(milliseconds: 800),
   );
 
-  bool _unlocked = false;
+  bool get _unlocked => widget.unlocked;
 
   /// Set when a hold completes, so lifting that same finger doesn't count
   /// as the tap that locks it again.
   bool _justUnlocked = false;
+
+  @override
+  void didUpdateWidget(LockerHoldToUnlock old) {
+    super.didUpdateWidget(old);
+    if (old.unlocked != _unlocked) _burst.forward(from: 0);
+  }
 
   @override
   void dispose() {
@@ -66,12 +78,8 @@ class _LockerHoldToUnlockState extends State<LockerHoldToUnlock>
   void _onHoldStatus(AnimationStatus status) {
     if (status != AnimationStatus.completed || _unlocked) return;
     LockHaptics.unlocked();
-    setState(() {
-      _unlocked = true;
-      _justUnlocked = true;
-    });
-    _burst.forward(from: 0);
-    widget.onUnlocked?.call();
+    _justUnlocked = true;
+    widget.onUnlocked();
   }
 
   void _down(PointerDownEvent _) {
@@ -89,9 +97,7 @@ class _LockerHoldToUnlockState extends State<LockerHoldToUnlock>
         return;
       }
       LockHaptics.locked();
-      setState(() => _unlocked = false);
-      _burst.forward(from: 0);
-      widget.onLocked?.call();
+      widget.onLocked();
       return;
     }
     _rewind();

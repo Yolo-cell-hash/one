@@ -77,6 +77,7 @@ class SpaceDevice {
     this.infoCards = const [],
     this.comingSoon = false,
     this.lockerStyle = false,
+    this.alwaysOn = false,
     this.backdrop,
   }) : assert(image != null || icon != null),
        cardTitle = cardTitle ?? name,
@@ -114,6 +115,9 @@ class SpaceDevice {
 
   /// A locker (NX Pro): hold to unlock, tap to lock, with no auto-lock.
   final bool lockerStyle;
+
+  /// Left alone by its room's master switch, like a refrigerator.
+  final bool alwaysOn;
 
   /// A photo of the device itself, shown behind its page in place of the
   /// room's, until the resident gives either one a photo of their own.
@@ -242,20 +246,30 @@ class Space {
   /// The room on My Spaces this is, or is part of.
   String get listedId => partOf ?? id;
 
-  /// What the resident's own photo of [device] is kept under. Rooms keep
-  /// theirs under their id.
-  String photoKeyOf(SpaceDevice device) => '$id/${device.name}';
+  /// Names [device] across the app: the resident's own photo of it, and its
+  /// state in `DeviceStates`, are kept under this. Rooms go by their id.
+  String deviceKeyOf(SpaceDevice device) => '$id/${device.name}';
+
+  /// The devices the room's master switch turns on and off: its lights and
+  /// appliances, never a lock, a camera or a sensor.
+  Iterable<String> get switchedKeys => devices
+      .where(
+        (d) =>
+            (d.kind == DeviceKind.light || d.kind == DeviceKind.appliance) &&
+            !d.alwaysOn,
+      )
+      .map(deviceKeyOf);
 }
 
 /// The rooms My Spaces shows, in order.
 Iterable<Space> get listedSpaces =>
     demoSpaces.where((space) => space.thumbnail != null);
 
-/// The [Space.photoKeyOf] of every device in the listed room [id], those of
+/// The [Space.deviceKeyOf] of every device in the listed room [id], those of
 /// the unlisted spaces that belong to it included.
-List<String> devicePhotoKeysIn(String id) => [
+List<String> deviceKeysIn(String id) => [
   for (final space in demoSpaces.where((s) => s.listedId == id))
-    for (final device in space.devices) space.photoKeyOf(device),
+    for (final device in space.devices) space.deviceKeyOf(device),
 ];
 
 /// The id of the listed room the device with this Activity Trail id is in.
@@ -458,6 +472,7 @@ const List<Space> demoSpaces = [
       SpaceDevice(
         name: 'Refrigerator',
         kind: DeviceKind.appliance,
+        alwaysOn: true,
         icon: Icons.kitchen_outlined,
         stats: [
           DeviceStat(

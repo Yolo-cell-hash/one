@@ -57,7 +57,7 @@ class ProfileStore extends ChangeNotifier {
   }
 
   /// Photos the resident gave their spaces and devices in place of the
-  /// default ones: a space's by its id, a device's by `Space.photoKeyOf`.
+  /// default ones: a space's by its id, a device's by `Space.deviceKeyOf`.
   Map<String, String> _spacePhotos = {};
 
   String? spacePhoto(String id) => _spacePhotos[id];

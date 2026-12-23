@@ -6,6 +6,7 @@ import 'package:godrej_one_sdk/epadlock/padlock_controller.dart';
 import 'package:godrej_one_sdk/epadlock/padlock_links.dart';
 import 'package:godrej_one_sdk/screens/splash_screen.dart';
 import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
+import 'package:godrej_one_sdk/providers/device_states.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
 
 void main() => runApp(const MyApp());
@@ -28,6 +29,7 @@ class _MyAppState extends State<MyApp> {
       providers: [
         ChangeNotifierProvider(create: (_) => BottomBarProvider()),
         ChangeNotifierProvider(create: (_) => ProfileStore()..load()),
+        ChangeNotifierProvider(create: (_) => DeviceStates()),
         ChangeNotifierProvider(
           create: (_) => PadlockController(linkFor: padlockLinkFor)..load(),
         ),
