@@ -6,6 +6,7 @@ import 'package:godrej_one_sdk/models/photo.dart';
 import 'package:godrej_one_sdk/models/property.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/profile_widgets.dart';
 
 const _brand = Color(0xFF810055);
@@ -25,7 +26,7 @@ class ManagePropertiesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final properties = context.watch<ProfileStore>().properties;
     final media = MediaQuery.of(context);
-    final barHeight = (media.size.width * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(media.size.width);
 
     return ProfileSubpage(
       title: 'Manage Properties',

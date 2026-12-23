@@ -165,7 +165,7 @@ class GlassyContainer extends StatelessWidget {
     this.bottomBarIconColor = _brand,
     this.bottomBarSelectedIndex,
     this.bottomBarSelectedIconColor = Colors.white,
-    this.bottomBarSelectedPillColor = const Color(0x8C9E9E9E),
+    this.bottomBarSelectedPillColor = const Color(0x739E9E9E),
   });
 
   final double? height;
@@ -326,20 +326,6 @@ class GlassyContainer extends StatelessWidget {
       );
     }
 
-    if (selected) {
-      child = Container(
-        padding: EdgeInsets.symmetric(
-          horizontal: size * 0.72,
-          vertical: size * 0.4,
-        ),
-        decoration: BoxDecoration(
-          color: bottomBarSelectedPillColor,
-          borderRadius: BorderRadius.circular(_radius * 0.8),
-        ),
-        child: child,
-      );
-    }
-
     if (item.tooltip != null) {
       child = Tooltip(message: item.tooltip!, child: child);
     }
@@ -347,43 +333,74 @@ class GlassyContainer extends StatelessWidget {
     return child;
   }
 
+  /// The design's bar: a full stadium, with a stadium pill inset by a hair
+  /// behind the selected icon. Everything is a share of the bar's height,
+  /// measured on the design's 358 x 61 bar.
   Widget _buildBottomBar() {
-    final barHeight = height ?? 80;
-    final iconSize = (barHeight * 0.32).clamp(20.0, 30.0);
+    final barHeight = height ?? 61;
+    final iconSize = barHeight * 0.46;
+    final inset = barHeight * 0.05;
+    final pillWidth = barHeight * 1.31;
 
     return SizedBox(
       height: barHeight,
       width: width ?? double.infinity,
       child: _glass(
-        child: Padding(
-          padding: EdgeInsets.symmetric(horizontal: barHeight * 0.1),
-          child: Row(
-            children: [
-              for (var i = 0; i < bottomBarItems.length; i++)
-                Expanded(
+        bar: true,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final w = constraints.maxWidth;
+            final count = bottomBarItems.length;
+            // The first and last icons sit where the pill, behind them, is
+            // as far from the bar's end as from its top.
+            final first = inset + pillWidth / 2;
+            final step = count > 1 ? (w - 2 * first) / (count - 1) : 0.0;
+
+            return Stack(
+              children: [
+                if (bottomBarSelectedIndex case final selected?)
+                  Positioned(
+                    left: inset + step * selected,
+                    top: inset,
+                    bottom: inset,
+                    width: pillWidth,
+                    child: DecoratedBox(
+                      decoration: ShapeDecoration(
+                        color: bottomBarSelectedPillColor,
+                        shape: const StadiumBorder(),
+                      ),
+                    ),
+                  ),
+                for (var i = 0; i < count; i++)
                   // The whole slot — full bar height, an equal share of its
                   // width — is the tap target, not just the glyph.
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: bottomBarItems[i].onTap,
-                    onLongPress: bottomBarItems[i].onLongPress,
-                    child: Semantics(
-                      button: true,
-                      label: bottomBarItems[i].label,
-                      onLongPressHint: bottomBarItems[i].longPressHint,
-                      selected: i == bottomBarSelectedIndex,
-                      child: Center(
-                        child: _buildBottomBarItem(
-                          bottomBarItems[i],
-                          selected: i == bottomBarSelectedIndex,
-                          barIconSize: iconSize,
+                  Positioned(
+                    left: first + step * i - step / 2,
+                    top: 0,
+                    bottom: 0,
+                    width: step,
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: bottomBarItems[i].onTap,
+                      onLongPress: bottomBarItems[i].onLongPress,
+                      child: Semantics(
+                        button: true,
+                        label: bottomBarItems[i].label,
+                        onLongPressHint: bottomBarItems[i].longPressHint,
+                        selected: i == bottomBarSelectedIndex,
+                        child: Center(
+                          child: _buildBottomBarItem(
+                            bottomBarItems[i],
+                            selected: i == bottomBarSelectedIndex,
+                            barIconSize: iconSize,
+                          ),
                         ),
                       ),
                     ),
                   ),
-                ),
-            ],
-          ),
+              ],
+            );
+          },
         ),
       ),
     );
@@ -391,30 +408,35 @@ class GlassyContainer extends StatelessWidget {
 
   // -------------------------------------------------------------------- glass
 
-  Widget _glass({required Widget child}) {
+  /// The frosted card. The bottom [bar] is a stadium with a greyer face, a
+  /// white rim and a wider shadow, so it stands off a white page.
+  Widget _glass({required Widget child, bool bar = false}) {
+    final radius = BorderRadius.circular(bar ? (height ?? 61) / 2 : _radius);
     return DecoratedBox(
       decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(_radius),
+        borderRadius: radius,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: 0.06),
-            blurRadius: 18,
+            color: Colors.black.withValues(alpha: bar ? 0.11 : 0.06),
+            blurRadius: bar ? 26 : 18,
             offset: const Offset(0, 8),
           ),
         ],
       ),
       child: ClipRRect(
-        borderRadius: BorderRadius.circular(_radius),
+        borderRadius: radius,
         child: BackdropFilter(
           filter: ImageFilter.blur(sigmaX: 18, sigmaY: 18),
           child: DecoratedBox(
             decoration: BoxDecoration(
-              color: Colors.white.withValues(alpha: 0.72),
-              borderRadius: BorderRadius.circular(_radius),
+              color: bar
+                  ? const Color(0xD9F4F4F4)
+                  : Colors.white.withValues(alpha: 0.72),
+              borderRadius: radius,
               border: Border.all(
                 color: borderExists
                     ? borderColor
-                    : Colors.white.withValues(alpha: 0.65),
+                    : Colors.white.withValues(alpha: bar ? 0.95 : 0.65),
               ),
             ),
             child: child,

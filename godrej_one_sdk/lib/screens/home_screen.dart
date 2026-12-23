@@ -14,11 +14,11 @@ import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
 import 'package:godrej_one_sdk/screens/add_devices_screen.dart';
 import 'package:godrej_one_sdk/screens/epadlock/padlock_screen.dart';
-import 'package:godrej_one_sdk/screens/property_screen.dart';
 import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/action_card.dart';
 import 'package:godrej_one_sdk/widgets/app_dialogs.dart';
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/gia_orb.dart';
 import 'package:godrej_one_sdk/widgets/greeting_header.dart';
 import 'package:godrej_one_sdk/widgets/soft_tile.dart';
@@ -284,7 +284,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final w = media.size.width;
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
     final onHome = context.select<BottomBarProvider, bool>(
@@ -310,10 +310,9 @@ class _HomeScreenState extends State<HomeScreen> {
           subtitle: '$city Home',
           actions: [
             HeaderButton(
-              label: 'Properties',
-              onTap: () => Navigator.of(context).push(
-                MaterialPageRoute<void>(builder: (_) => const PropertyScreen()),
-              ),
+              label: '3D view of your home',
+              onTap: () =>
+                  showElegantToast(context, '3D view of your home coming soon'),
               child: Image.asset(
                 'images/home_3d.png',
                 package: 'godrej_one_sdk',
@@ -383,7 +382,8 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             // Gia floats over the cards, out of the way while they're being
-            // rearranged. Her pulse rests while another tab is showing.
+            // rearranged. Another tab in front stops her
+            // pulse; coming back to Home starts it again.
             Positioned(
               right: 20,
               bottom: barHeight + media.padding.bottom + gap * 1.4,
@@ -391,10 +391,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 scale: _arranging ? 0 : 1,
                 duration: const Duration(milliseconds: 220),
                 curve: Curves.easeOutCubic,
-                child: TickerMode(
-                  enabled: onHome && !_arranging,
-                  child: const GiaButton(),
-                ),
+                child: TickerMode(enabled: onHome, child: const GiaButton()),
               ),
             ),
           ],

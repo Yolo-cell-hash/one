@@ -13,6 +13,7 @@ import 'package:godrej_one_sdk/screens/assistant_screen.dart';
 import 'package:godrej_one_sdk/service/account_devices.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/action_card.dart';
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/profile_widgets.dart';
 import 'package:godrej_one_sdk/widgets/tab_navigator.dart';
 
@@ -82,7 +83,7 @@ class _ProfilePage extends StatelessWidget {
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final w = media.size.width;
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
     return Material(
@@ -152,12 +153,12 @@ class _ProfilePage extends StatelessWidget {
               label: 'Support',
               rows: [
                 _Row(
-                  icon: const _Glyph(Icons.support_agent_rounded),
+                  icon: const _AssetGlyph('images/support_icon.png'),
                   label: 'Support',
                   onTap: () => openAssistant(context),
                 ),
                 _Row(
-                  icon: const _Glyph(Icons.policy_rounded),
+                  icon: const _AssetGlyph('images/policy_icon.png'),
                   label: 'Terms & Policies',
                   onTap: () => _push(context, const TermsScreen()),
                 ),
@@ -429,6 +430,24 @@ class _Glyph extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// One of the design's own icons, for those Material doesn't have.
+class _AssetGlyph extends StatelessWidget {
+  const _AssetGlyph(this.path);
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    return Image.asset(
+      path,
+      package: 'godrej_one_sdk',
+      width: 22,
+      height: 22,
+      filterQuality: FilterQuality.medium,
     );
   }
 }

@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 
+import 'package:godrej_one_sdk/models/space.dart';
 import 'package:godrej_one_sdk/models/trail_device.dart';
 import 'package:godrej_one_sdk/screens/device_activity_screen.dart';
 import 'package:godrej_one_sdk/service/account_devices.dart';
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/screen_header.dart';
 import 'package:godrej_one_sdk/widgets/search_bar_widget.dart';
 import 'package:godrej_one_sdk/widgets/tab_navigator.dart';
@@ -55,6 +57,8 @@ class _TrailPage extends StatefulWidget {
 class _TrailPageState extends State<_TrailPage> {
   String _query = '';
   _DateRange? _range;
+
+  /// One of the rooms on My Spaces, by id.
   String? _space;
 
   /// The device chips share one choice: a whole [DeviceCategory], or one of
@@ -65,7 +69,7 @@ class _TrailPageState extends State<_TrailPage> {
   bool _shows(TrailEntry entry, DateTime now) =>
       entry.device.matches(_query) &&
       (_range?.contains(entry.at, now) ?? true) &&
-      (_space == null || entry.device.location == _space) &&
+      (_space == null || listedSpaceOf(entry.device.id) == _space) &&
       (_category == null || entry.device.category == _category) &&
       (_deviceId == null || entry.device.id == _deviceId);
 
@@ -75,7 +79,7 @@ class _TrailPageState extends State<_TrailPage> {
     final w = media.size.width;
     // Same formulas HomeShell uses for its bar, so the last row always
     // scrolls clear of it.
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
     final now = DateTime.now();
@@ -87,7 +91,6 @@ class _TrailPageState extends State<_TrailPage> {
       for (final entry in trailOf(devices, now))
         if (_shows(entry, now)) entry,
     ];
-    final spaces = {for (final device in devices) device.location};
 
     return Material(
       color: Colors.white,
@@ -118,7 +121,9 @@ class _TrailPageState extends State<_TrailPage> {
                 _FilterChip<String>(
                   label: 'Spaces',
                   all: 'All spaces',
-                  options: {for (final space in spaces) space: space},
+                  options: {
+                    for (final space in listedSpaces) space.id: space.label,
+                  },
                   selected: _space,
                   onSelected: (space) => setState(() => _space = space),
                 ),

@@ -1,4 +1,6 @@
 import 'dart:async';
+
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
@@ -82,7 +84,7 @@ class _ElegantToastState extends State<_ElegantToast>
     final w = media.size.width;
     // Same formulas HomeShell uses for its bar, so the toast floats just
     // above it.
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
     final curved = CurvedAnimation(parent: _controller, curve: Curves.easeOut);
 

@@ -23,6 +23,7 @@ class ProfileStore extends ChangeNotifier {
   static const _deviceNamesKey = 'home.deviceNames';
   static const _hiddenDevicesKey = 'home.hiddenDevices';
   static const _homeOrderKey = 'home.order';
+  static const _spacePhotosKey = 'spaces.photos';
 
   List<OnboardingUser> _users = UserNameOnboardingHandler.users;
   List<Property> _properties = Property.defaults;
@@ -53,6 +54,44 @@ class ProfileStore extends ChangeNotifier {
     _homeOrder = List.unmodifiable(ids);
     notifyListeners();
     _save();
+  }
+
+  /// Photos the resident gave their spaces and devices in place of the
+  /// default ones: a space's by its id, a device's by `Space.photoKeyOf`.
+  Map<String, String> _spacePhotos = {};
+
+  String? spacePhoto(String id) => _spacePhotos[id];
+
+  String? devicePhoto(String key) => _spacePhotos[key];
+
+  /// Shows [photo] for the space and everything in it from now on, so the
+  /// photos of the devices in [deviceKeys] make way for it. `null` goes back
+  /// to the space's default photo, and leaves the devices' own alone.
+  void setSpacePhoto(
+    String id,
+    String? photo, {
+    required Iterable<String> deviceKeys,
+  }) => _setPhotos({
+    if (photo != null)
+      for (final key in deviceKeys) key: null,
+    id: photo,
+  });
+
+  /// Shows [photo] for this device only; `null` goes back to following its
+  /// space.
+  void setDevicePhoto(String key, String? photo) => _setPhotos({key: photo});
+
+  void _setPhotos(Map<String, String?> changes) {
+    final old = _spacePhotos;
+    _spacePhotos = {
+      for (final MapEntry(:key, :value) in {...old, ...changes}.entries)
+        key: ?value,
+    };
+    notifyListeners();
+    _save();
+    for (final MapEntry(:key, value: photo) in changes.entries) {
+      if (old[key] case final replaced?) _deleteReplaced(replaced, photo);
+    }
   }
 
   /// Devices taken off the account, for this session.
@@ -127,6 +166,16 @@ class ProfileStore extends ChangeNotifier {
       if (names != null) {
         _deviceNames = (jsonDecode(names) as Map).cast<String, String>();
       }
+      final spacePhotos = prefs.getString(_spacePhotosKey);
+      if (spacePhotos != null) {
+        _spacePhotos = {
+          for (final MapEntry(:key, :value)
+              in (jsonDecode(spacePhotos) as Map)
+                  .cast<String, String>()
+                  .entries)
+            if (File(value).existsSync()) key: value,
+        };
+      }
       _hiddenDevices = {...?prefs.getStringList(_hiddenDevicesKey)};
       _homeOrder = List.unmodifiable(
         prefs.getStringList(_homeOrderKey) ?? const <String>[],
@@ -168,13 +217,17 @@ class ProfileStore extends ChangeNotifier {
 
   /// Takes a photo with the camera or picks one from the gallery, and keeps
   /// a copy in the app's own storage so it outlives the picker's cache.
-  /// Returns its path, or `null` if the user backed out.
-  Future<String?> pickPhoto(ImageSource source) async {
+  /// Returns its path, or `null` if the user backed out. The camera opens on
+  /// [camera].
+  Future<String?> pickPhoto(
+    ImageSource source, {
+    CameraDevice camera = CameraDevice.front,
+  }) async {
     final picked = await ImagePicker().pickImage(
       source: source,
       maxWidth: 1600,
       imageQuality: 88,
-      preferredCameraDevice: CameraDevice.front,
+      preferredCameraDevice: camera,
     );
     if (picked == null) return null;
     final dir = await getApplicationDocumentsDirectory();
@@ -190,11 +243,12 @@ class ProfileStore extends ChangeNotifier {
   }
 
   /// Removes a photo the user had picked once nothing points to it.
-  void _deleteReplaced(String oldPhoto, String newPhoto) {
+  void _deleteReplaced(String oldPhoto, String? newPhoto) {
     if (oldPhoto == newPhoto || isAssetPhoto(oldPhoto)) return;
     final stillUsed =
         _users.any((u) => u.image == oldPhoto) ||
-        _properties.any((p) => p.photo == oldPhoto);
+        _properties.any((p) => p.photo == oldPhoto) ||
+        _spacePhotos.containsValue(oldPhoto);
     if (!stillUsed) File(oldPhoto).delete().ignore();
   }
 
@@ -213,6 +267,7 @@ class ProfileStore extends ChangeNotifier {
       await prefs.setString(_deviceNamesKey, jsonEncode(_deviceNames));
       await prefs.setStringList(_hiddenDevicesKey, [..._hiddenDevices]);
       await prefs.setStringList(_homeOrderKey, [..._homeOrder]);
+      await prefs.setString(_spacePhotosKey, jsonEncode(_spacePhotos));
     } catch (error) {
       debugPrint('ProfileStore: could not save ($error)');
     }

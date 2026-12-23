@@ -5,9 +5,9 @@
 	<key>NSBluetoothAlwaysUsageDescription</key>
 	<string>Godrej ONE uses Bluetooth to find, unlock and manage your Godrej E-Padlock.</string>
 	<key>NSCameraUsageDescription</key>
-	<string>Take a photo for your profile or a property.</string>
+	<string>Take a photo for your profile, a property or a space.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose a photo for your profile or a property.</string>
+	<string>Choose a photo for your profile, a property or a space.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>

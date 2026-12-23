@@ -1,11 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
 
+import 'package:godrej_one_sdk/models/photo.dart';
 import 'package:godrej_one_sdk/models/space.dart';
+import 'package:godrej_one_sdk/providers/profile_store.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/device_control_panel.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
 import 'package:godrej_one_sdk/widgets/greeting_header.dart';
+import 'package:godrej_one_sdk/widgets/space_photo_sheet.dart';
 
 const _brand = Color(0xFF810055);
 const _onBorder = Color(0xFF8DFC63);
@@ -89,19 +95,91 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
   /// overview.
   late SpaceDevice? _device = widget.initialDevice;
 
+  /// Lets the resident replace the photo behind the page. With a device's
+  /// controls open it's that device's alone; otherwise it's the room's, on
+  /// its card and behind all its devices too.
+  Future<void> _changePhoto() async {
+    final store = context.read<ProfileStore>();
+    final room = demoSpaces.firstWhere((s) => s.id == widget.space.listedId);
+    final device = _device;
+    final deviceKey = device == null ? null : widget.space.photoKeyOf(device);
+    final name = device?.cardTitle ?? room.label;
+    final current = deviceKey == null
+        ? store.spacePhoto(room.id)
+        : store.devicePhoto(deviceKey);
+    // What the device goes back to without a photo of its own.
+    final followsRoom =
+        device != null &&
+        (device.backdrop == null || store.spacePhoto(room.id) != null);
+    void setPhoto(String? photo) => deviceKey == null
+        ? store.setSpacePhoto(
+            room.id,
+            photo,
+            deviceKeys: devicePhotoKeysIn(room.id),
+          )
+        : store.setDevicePhoto(deviceKey, photo);
+
+    final choice = await showSpacePhotoSheet(
+      context,
+      name: name,
+      resetLabel: current == null
+          ? null
+          : followsRoom
+          ? 'Use the ${room.label} photo'
+          : 'Use the original photo',
+    );
+    if (choice == null) return;
+    String? message;
+    if (choice == SpacePhotoChoice.reset) {
+      setPhoto(null);
+      message = followsRoom
+          ? '$name now shows the ${room.label} photo'
+          : 'Original photo restored';
+    } else {
+      final fromCamera = choice == SpacePhotoChoice.camera;
+      try {
+        final photo = await store.pickPhoto(
+          fromCamera ? ImageSource.camera : ImageSource.gallery,
+          camera: CameraDevice.rear,
+        );
+        if (photo == null) return;
+        // Ready to draw before it's swapped in, so the page never goes dark.
+        if (mounted) await precacheImage(photoImage(photo), context);
+        setPhoto(photo);
+        message = '$name photo updated';
+      } catch (_) {
+        message = fromCamera
+            ? "Couldn't open the camera"
+            : "Couldn't open the gallery";
+      }
+    }
+    if (mounted) showElegantToast(context, message);
+  }
+
   @override
   Widget build(BuildContext context) {
     final media = MediaQuery.of(context);
     final w = media.size.width;
     // Same formulas HomeShell uses for its bar, so the device row always
     // sits just above it.
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
     final cardHeight = (w * 0.3).clamp(108.0, 130.0);
 
     final space = widget.space;
     final count = space.devices.length;
     final device = _device;
+    // The device's own photo, or else the room's.
+    final photo =
+        context.select<ProfileStore, String?>(
+          (store) =>
+              (device == null
+                  ? null
+                  : store.devicePhoto(space.photoKeyOf(device))) ??
+              store.spacePhoto(space.listedId),
+        ) ??
+        device?.backdrop ??
+        space.image;
 
     // Back (button or gesture) first closes an open device, then leaves
     // the room.
@@ -119,10 +197,9 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
           children: [
             AnimatedSwitcher(
               duration: const Duration(milliseconds: 280),
-              child: Image.asset(
-                device?.backdrop ?? space.image,
-                key: ValueKey(device?.backdrop ?? space.image),
-                package: 'godrej_one_sdk',
+              child: Image(
+                image: photoImage(photo),
+                key: ValueKey(photo),
                 fit: BoxFit.cover,
                 width: double.infinity,
                 height: double.infinity,
@@ -154,10 +231,9 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
                   bottom: 12,
                   actions: [
                     HeaderButton(
-                      label: 'Cameras',
+                      label: 'Change photo',
                       color: Colors.white.withValues(alpha: 0.8),
-                      onTap: () =>
-                          showElegantToast(context, 'Cameras coming soon'),
+                      onTap: _changePhoto,
                       child: SvgPicture.asset(
                         'images/svgs/camera.svg',
                         package: 'godrej_one_sdk',

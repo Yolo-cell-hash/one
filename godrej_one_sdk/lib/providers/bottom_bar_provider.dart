@@ -36,25 +36,33 @@ class BottomBarProvider extends ChangeNotifier {
     : _items = items ?? defaultItems;
 
   static const List<BottomBarItemSpec> defaultItems = [
-    BottomBarItemSpec.icon('home', Icons.home_filled, tooltip: 'Home'),
-    BottomBarItemSpec.icon(
+    BottomBarItemSpec.asset(
+      'home',
+      'images/svgs/nav_home.svg',
+      tooltip: 'Home',
+    ),
+    BottomBarItemSpec.asset(
       'activity_trails',
-      Icons.access_time_filled,
+      'images/svgs/nav_clock.svg',
       tooltip: 'Activity Trails',
     ),
-    BottomBarItemSpec.icon(
+    BottomBarItemSpec.asset(
       'devices',
-      Icons.workspaces_filled,
+      'images/svgs/nav_devices.svg',
       tooltip: 'Devices',
     ),
     BottomBarItemSpec.asset(
       'my_space',
-      'images/svgs/spaces.svg',
+      'images/svgs/nav_spaces.svg',
       tooltip: 'My Spaces',
     ),
     // The bar's last slot: tap for Profile, long-press for Customize, which
     // takes the slot over while it's open (see HomeShell).
-    BottomBarItemSpec.icon('profile', Icons.person_rounded, tooltip: 'Profile'),
+    BottomBarItemSpec.asset(
+      'profile',
+      'images/svgs/nav_profile.svg',
+      tooltip: 'Profile',
+    ),
     BottomBarItemSpec.icon('customize', Icons.add, tooltip: 'Customize'),
   ];
 

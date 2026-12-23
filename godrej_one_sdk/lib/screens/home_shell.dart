@@ -9,6 +9,7 @@ import 'package:godrej_one_sdk/screens/home_screen.dart';
 import 'package:godrej_one_sdk/screens/my_spaces_screen.dart';
 import 'package:godrej_one_sdk/screens/account/profile_screen.dart';
 import 'package:godrej_one_sdk/service/gia_chat.dart';
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
 import 'package:godrej_one_sdk/widgets/tab_navigator.dart';
 import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
@@ -93,9 +94,9 @@ class _HomeShellState extends State<HomeShell> {
     final media = MediaQuery.of(context);
     final w = media.size.width;
 
-    final gutter = (w * 0.045).clamp(14.0, 24.0);
+    final gutter = homeBarGutter(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
 
     final barProvider = context.watch<BottomBarProvider>();
     final index = barProvider.selectedIndex;
@@ -123,11 +124,6 @@ class _HomeShellState extends State<HomeShell> {
                   isABottomBar: true,
                   height: barHeight,
                   width: double.infinity,
-                  // The default hairline is white-on-white and disappears
-                  // over a white page — this dark, low-alpha border stays
-                  // visible over that and over a room's photo.
-                  borderExists: true,
-                  borderColor: Colors.black.withValues(alpha: 0.06),
                   bottomBarSelectedIndex: slots.indexOf(index),
                   bottomBarItems: [
                     for (final i in slots.take(_lastSlot))

@@ -357,10 +357,11 @@ class _ChatHeader extends StatelessWidget {
             onTap: () => Navigator.of(context).push(
               MaterialPageRoute<void>(builder: (_) => const SupportScreen()),
             ),
-            child: const Icon(
-              Icons.support_agent_rounded,
-              color: _brand,
-              size: 21,
+            child: Image.asset(
+              'images/support_icon.png',
+              package: 'godrej_one_sdk',
+              height: 19,
+              filterQuality: FilterQuality.medium,
             ),
           ),
           const SizedBox(width: 10),

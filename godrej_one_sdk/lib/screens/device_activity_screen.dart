@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:godrej_one_sdk/models/trail_device.dart';
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/screen_header.dart';
 import 'package:godrej_one_sdk/widgets/trail_widgets.dart';
 
@@ -20,7 +21,7 @@ class DeviceActivityScreen extends StatelessWidget {
     final w = media.size.width;
     // Same formula HomeShell uses for its bar, so the last row always
     // scrolls clear of it.
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
     final entries = trailOf([device], DateTime.now());

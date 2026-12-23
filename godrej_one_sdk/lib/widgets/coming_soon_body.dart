@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
 
 const _brand = Color(0xFF810055);
@@ -24,9 +25,9 @@ class ComingSoonBody extends StatelessWidget {
     final media = MediaQuery.of(context);
     final w = media.size.width;
 
-    final gutter = (w * 0.045).clamp(14.0, 24.0);
+    final gutter = homeBarGutter(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
 
     return Padding(
       padding: EdgeInsets.fromLTRB(

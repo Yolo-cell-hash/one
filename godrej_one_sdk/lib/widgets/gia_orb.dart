@@ -10,14 +10,23 @@ import 'package:godrej_one_sdk/screens/assistant_screen.dart';
 /// Gia's face: a ball of light, folding slowly in on itself,
 /// drawn by `shaders/gia_orb.frag`.
 ///
-/// While [animated] it flows, and beats like a calm heart. Otherwise, and when the phone asks for reduced motion, it
-/// is a still of the same orb. Until the shader has loaded, or where it
+/// While [animated] it flows, and beats like a calm heart — for good, or
+/// [beats] times whenever it comes into view, and then rests. Otherwise, and
+/// when the phone asks for reduced motion, it is a still of the same orb. Until the shader has loaded, or where it
 /// can't, it's the picture it was modelled on.
 class GiaOrb extends StatefulWidget {
-  const GiaOrb({super.key, required this.size, this.animated = false});
+  const GiaOrb({
+    super.key,
+    required this.size,
+    this.animated = false,
+    this.beats,
+  });
 
   final double size;
   final bool animated;
+
+  /// How many times it beats on coming into view; `null` never rests.
+  final int? beats;
 
   /// Loads the shader ahead of the first orb, so it's ready when shown.
   static Future<void> warmUp() => _loadProgram();
@@ -29,8 +38,11 @@ class GiaOrb extends StatefulWidget {
 /// One full round of the motion, after which it repeats without a seam.
 const _loop = Duration(seconds: 36);
 
-/// Heartbeats in one round: one every two seconds.
-const _beats = 18;
+const _beat = Duration(seconds: 2);
+
+/// How long a counted run waits before its first beat, in beats, so the
+/// page has settled when it starts.
+const _leadIn = 0.3;
 
 /// How much bigger the ball gets at the top of a beat.
 const _swell = 0.075;
@@ -67,8 +79,12 @@ Future<void> _loadProgram() => _loading ??= () async {
 }();
 
 class _GiaOrbState extends State<GiaOrb> {
-  final _phase = ValueNotifier<double>(_stillPhase);
+  final _motion = _OrbMotion();
+  late final AppLifecycleListener _lifecycle;
   ui.FragmentShader? _shader;
+
+  /// Whether it is on screen and free to move, resting or not.
+  bool _live = false;
 
   Timer? _wait;
   int? _callback;
@@ -77,6 +93,12 @@ class _GiaOrbState extends State<GiaOrb> {
   @override
   void initState() {
     super.initState();
+    // Coming back to the app counts as coming into view.
+    _lifecycle = AppLifecycleListener(
+      onShow: () {
+        if (_live && widget.beats != null) _start();
+      },
+    );
     _shader = _program?.fragmentShader();
     if (_shader == null) {
       _loadProgram().then((_) {
@@ -105,11 +127,15 @@ class _GiaOrbState extends State<GiaOrb> {
         widget.animated &&
         TickerMode.valuesOf(context).enabled &&
         !MediaQuery.disableAnimationsOf(context);
-    if (!run) {
-      _stop();
-    } else if (_wait == null && _callback == null) {
-      _next();
-    }
+    if (run == _live) return;
+    _live = run;
+    run ? _start() : _stop();
+  }
+
+  void _start() {
+    _stop();
+    if (widget.beats != null) _motion.beats = -_leadIn;
+    _next();
   }
 
   /// Waits, then moves on the next frame. Frames stop while the app is in
@@ -123,10 +149,7 @@ class _GiaOrbState extends State<GiaOrb> {
         _last = now;
         // Carries on from where it was after a pause, rather than jumping.
         if (step < const Duration(milliseconds: 250)) {
-          _phase.value =
-              (_phase.value +
-                  2 * math.pi * step.inMicroseconds / _loop.inMicroseconds) %
-              (2 * math.pi);
+          if (!_motion.advance(step, widget.beats)) return _stop();
         }
         _next();
       });
@@ -146,7 +169,8 @@ class _GiaOrbState extends State<GiaOrb> {
   @override
   void dispose() {
     _stop();
-    _phase.dispose();
+    _lifecycle.dispose();
+    _motion.dispose();
     _shader?.dispose();
     super.dispose();
   }
@@ -167,7 +191,7 @@ class _GiaOrbState extends State<GiaOrb> {
               child: CustomPaint(
                 painter: _OrbPainter(
                   shader: shader,
-                  phase: _phase,
+                  motion: _motion,
                   halo: widget.animated,
                 ),
               ),
@@ -176,12 +200,39 @@ class _GiaOrbState extends State<GiaOrb> {
   }
 }
 
+/// Where the orb is in its movement.
+class _OrbMotion extends ChangeNotifier {
+  /// The flow inside it, 0 to 2*pi.
+  double phase = _stillPhase;
+
+  /// Heartbeats so far; below zero while waiting for the first.
+  double beats = 0;
+
+  /// Moves on by [step], up to [limit] beats. Returns whether there is more
+  /// to come.
+  bool advance(Duration step, int? limit) {
+    beats += step.inMicroseconds / _beat.inMicroseconds;
+    var pace = 1.0;
+    if (limit != null) {
+      if (beats >= limit) beats = limit.toDouble();
+      // The flow slows to a stop over the last beat.
+      pace = (limit - beats).clamp(0.0, 1.0);
+    }
+    phase =
+        (phase +
+            pace * 2 * math.pi * step.inMicroseconds / _loop.inMicroseconds) %
+        (2 * math.pi);
+    notifyListeners();
+    return limit == null || beats < limit;
+  }
+}
+
 class _OrbPainter extends CustomPainter {
-  _OrbPainter({required this.shader, required this.phase, required this.halo})
-    : super(repaint: phase);
+  _OrbPainter({required this.shader, required this.motion, required this.halo})
+    : super(repaint: motion);
 
   final ui.FragmentShader shader;
-  final ValueNotifier<double> phase;
+  final _OrbMotion motion;
 
   /// Lets the glow spill past the ball.
   final bool halo;
@@ -193,14 +244,14 @@ class _OrbPainter extends CustomPainter {
 
   @override
   void paint(Canvas canvas, Size size) {
-    final beat = halo ? phase.value * _beats / (2 * math.pi) % 1 : 0.0;
+    final beat = halo ? math.max(motion.beats, 0) % 1.0 : 0.0;
     final pulse = halo ? _pulseAt(beat) : 0.0;
     final radius = size.width / 2 * (1 + _swell * pulse);
     final side = halo ? radius * 2 * (1 + _haloReach) : size.width;
     shader
       ..setFloat(0, side)
       ..setFloat(1, radius)
-      ..setFloat(2, phase.value)
+      ..setFloat(2, motion.phase)
       ..setFloat(3, halo ? 1 : 0)
       // A still orb glows as it does partway through a beat.
       ..setFloat(4, halo ? pulse : 0.4)
@@ -214,10 +265,11 @@ class _OrbPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_OrbPainter old) =>
-      old.shader != shader || old.phase != phase || old.halo != halo;
+      old.shader != shader || old.motion != motion || old.halo != halo;
 }
 
-/// Home's floating button that opens the chat with Gia.
+/// Home's floating button that opens the chat with Gia. It beats three
+/// times whenever Home comes into view, then rests.
 class GiaButton extends StatelessWidget {
   const GiaButton({super.key});
 
@@ -233,7 +285,7 @@ class GiaButton extends StatelessWidget {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         onTap: () => openAssistant(context),
-        child: const GiaOrb(size: size, animated: true),
+        child: const GiaOrb(size: size, animated: true, beats: 3),
       ),
     );
   }

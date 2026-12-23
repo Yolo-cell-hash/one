@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
 import 'package:godrej_one_sdk/widgets/customization_card.dart';
 import 'package:godrej_one_sdk/widgets/elevated_container.dart';
 import 'package:godrej_one_sdk/widgets/screen_header.dart';
@@ -19,7 +20,7 @@ class CustomizeScreen extends StatelessWidget {
     // Same formula HomeShell uses for its own bar, so this always clears it
     // exactly — the bar is fixed chrome owned by HomeShell, this screen only
     // needs to leave room for it.
-    final barHeight = (w * 0.19).clamp(66.0, 84.0);
+    final barHeight = homeBarHeight(w);
     final gap = (w * 0.035).clamp(12.0, 18.0);
 
     return Material(

@@ -116,7 +116,7 @@ class SpaceDevice {
   final bool lockerStyle;
 
   /// A photo of the device itself, shown behind its page in place of the
-  /// room's.
+  /// room's, until the resident gives either one a photo of their own.
   final String? backdrop;
 
   /// Readings specific to this device; `null` uses [kind]'s defaults.
@@ -220,6 +220,7 @@ class Space {
     required this.label,
     required this.image,
     this.thumbnail,
+    this.partOf,
     this.devices = const [],
   });
 
@@ -232,8 +233,36 @@ class Space {
   /// The photo on the room's card on My Spaces; a room without one isn't
   /// listed there, but its devices still open from Home and Devices.
   final String? thumbnail;
+
+  /// The id of the listed space an unlisted one belongs to: it shares that
+  /// room's photo, and counts as that room in the Activity Trail's filter.
+  final String? partOf;
   final List<SpaceDevice> devices;
+
+  /// The room on My Spaces this is, or is part of.
+  String get listedId => partOf ?? id;
+
+  /// What the resident's own photo of [device] is kept under. Rooms keep
+  /// theirs under their id.
+  String photoKeyOf(SpaceDevice device) => '$id/${device.name}';
 }
+
+/// The rooms My Spaces shows, in order.
+Iterable<Space> get listedSpaces =>
+    demoSpaces.where((space) => space.thumbnail != null);
+
+/// The [Space.photoKeyOf] of every device in the listed room [id], those of
+/// the unlisted spaces that belong to it included.
+List<String> devicePhotoKeysIn(String id) => [
+  for (final space in demoSpaces.where((s) => s.listedId == id))
+    for (final device in space.devices) space.photoKeyOf(device),
+];
+
+/// The id of the listed room the device with this Activity Trail id is in.
+String? listedSpaceOf(String trailDeviceId) => demoSpaces
+    .where((s) => s.devices.any((d) => d.trailDeviceId == trailDeviceId))
+    .firstOrNull
+    ?.listedId;
 
 /// The IoT 9 lock's readings: its "Device Vitals" card.
 const _iot9Vitals = [
@@ -514,6 +543,7 @@ const List<Space> demoSpaces = [
   ),
   Space(
     id: 'back_door',
+    partOf: 'entrance',
     label: 'Back door',
     image: 'images/entrance.png',
     devices: [
@@ -599,6 +629,7 @@ const List<Space> demoSpaces = [
   ),
   Space(
     id: 'kids_bedroom',
+    partOf: 'master_bedroom',
     label: 'Kids bedroom',
     image: 'images/master_bedroom.png',
     devices: [
