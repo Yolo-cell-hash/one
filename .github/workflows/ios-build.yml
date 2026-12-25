@@ -1,0 +1,53 @@
+name: iOS build
+
+# Checks that the release app compiles for iOS. Unsigned, so it needs no
+# certificates; the result can't be installed on an iPhone.
+on:
+  push:
+    branches:
+      - main
+    paths: &paths
+      - 'godrej_one/**'
+      - 'godrej_one_sdk/**'
+      - 'home_3d/**'
+      - '!**/android/**'
+      - '!**/*.md'
+      - '.github/workflows/ios-build.yml'
+  pull_request:
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ios-build-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  FLUTTER_VERSION: 3.44.9 # the version in godrej_one/.metadata
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Flutter
+        run: |
+          git clone --quiet --depth 1 --branch "$FLUTTER_VERSION" https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          echo "$RUNNER_TEMP/flutter/bin" >> "$GITHUB_PATH"
+
+      - name: Show versions
+        run: |
+          xcodebuild -version
+          flutter --version
+
+      - name: Get packages
+        working-directory: godrej_one
+        run: flutter pub get --enforce-lockfile
+
+      - name: Build for iOS (release, unsigned)
+        working-directory: godrej_one
+        run: flutter build ios --release --no-codesign
