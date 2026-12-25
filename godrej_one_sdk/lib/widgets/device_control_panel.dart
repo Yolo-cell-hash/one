@@ -2,10 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:godrej_one_sdk/models/space.dart';
-import 'package:godrej_one_sdk/models/trail_device.dart';
 import 'package:godrej_one_sdk/providers/device_states.dart';
-import 'package:godrej_one_sdk/screens/device_activity_screen.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
+import 'package:godrej_one_sdk/widgets/device_actions.dart';
+import 'package:godrej_one_sdk/widgets/doorbell_picture.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
 import 'package:godrej_one_sdk/widgets/locker_hold_to_unlock.dart';
 import 'package:godrej_one_sdk/widgets/round_hold_to_unlock.dart';
@@ -22,144 +22,148 @@ const _labelStyle = TextStyle(
   package: 'godrej_one_sdk',
 );
 
-/// The bottom half of a device's page, assembled from the device itself.
+/// The controls on a device's page, assembled from the device itself.
 ///
-/// A lock gets a round hold-to-unlock button in the middle of the page, and
-/// under it its shortcut tiles and [SpaceDevice.infoCards] ("Device
-/// Vitals", "Gateway"…), two to a row. Every other device gets:
+/// A lock gets a round hold-to-unlock button in the middle of the page
+/// (a locker, opened with an OTP, does without) over tiles two to a row: its
+/// own [SpaceDevice.infoCards] — "Device Vitals", "Gateway"… — then "Manage
+/// User" and "Activity Trail". A video door phone has who's at the door at
+/// the top of the page, over tiles of its own. Every other device gets:
 ///
 /// * a status card of its [SpaceDevice.stats];
-/// * shortcut tiles — "Manage User" when it has users, "Activity Trail"
-///   when it's linked to one, plus one that fits its [DeviceKind];
-/// * the one primary control its kind calls for — hold-to-unlock for a
-///   lock, a live view for cameras, an on/off switch (plus brightness for
-///   lights) for everything else.
+/// * a shortcut that fits its [DeviceKind];
+/// * its on/off switch, plus brightness for lights.
 ///
-/// So a new device needs only data, not a new screen.
+/// So a new device needs only data, not a new screen. Cameras have a page of
+/// their own, the `CameraLayout`.
 class DeviceControlPanel extends StatelessWidget {
   const DeviceControlPanel({
     super.key,
     required this.device,
+    required this.name,
     required this.deviceKey,
   });
 
   final SpaceDevice device;
+
+  /// What the resident calls it.
+  final String name;
 
   /// Its [Space.deviceKeyOf].
   final String deviceKey;
 
   @override
   Widget build(BuildContext context) {
-    final shortcuts = _shortcuts(context);
-    if (device.lockerStyle) return _lockerLayout(context);
-    if (device.kind == DeviceKind.lock) return _lockLayout(context, shortcuts);
+    return switch (device.kind) {
+      DeviceKind.lock => _lockLayout(context),
+      DeviceKind.doorbell => _doorbellLayout(context),
+      _ => _switchLayout(context),
+    };
+  }
 
+  Widget _lockLayout(BuildContext context) {
+    final w = MediaQuery.sizeOf(context).width;
+    return Column(
+      children: [
+        Expanded(
+          child: device.lockerStyle
+              ? const SizedBox()
+              : Align(
+                  // As far above the tiles as in the design.
+                  alignment: const Alignment(0, 0.77),
+                  // Shrinks where a small phone has no room for it.
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: DeviceLockButton(
+                      device: device,
+                      deviceKey: deviceKey,
+                      size: (w * 0.33).clamp(112.0, 150.0),
+                    ),
+                  ),
+                ),
+        ),
+        DeviceActionGrid(
+          actions: [
+            for (final card in device.infoCards)
+              DeviceAction(
+                title: card.title,
+                glyph: _glyphOf(card),
+                onTap: () => card.details.isEmpty
+                    ? showElegantToast(context, '${card.title} coming soon')
+                    : _showInfoSheet(context, card),
+              ),
+            ...accessActions(context, device),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _doorbellLayout(BuildContext context) {
+    return Column(
+      children: [
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(vertical: 16),
+            child: Align(
+              alignment: Alignment.topCenter,
+              child: DoorbellPicture(
+                image: device.feed!,
+                label: 'Picture from $name',
+              ),
+            ),
+          ),
+        ),
+        DeviceActionGrid(
+          actions: [
+            DeviceAction(
+              title: '2 way talk',
+              glyph: const DeviceGlyph('two_way_talk', height: 28),
+              onTap: () => showElegantToast(context, '2 way talk coming soon'),
+            ),
+            DeviceAction(
+              title: 'Capture when ringing',
+              glyph: const DeviceGlyph('capture_when', height: 25),
+              onTap: () =>
+                  showElegantToast(context, 'Capture when ringing coming soon'),
+            ),
+            ...accessActions(context, device),
+          ],
+        ),
+      ],
+    );
+  }
+
+  static Widget _glyphOf(DeviceInfoCard card) => switch (card) {
+    DeviceInfoCard(:final glyph?) => DeviceGlyph(glyph),
+    DeviceInfoCard(:final battery?) => BatteryGlyph(level: battery),
+    _ => Icon(card.icon, color: _brand, size: 26),
+  };
+
+  Widget _switchLayout(BuildContext context) {
+    final (title, icon, soon) = device.kind == DeviceKind.sensor
+        ? ('Alerts', Icons.notifications_active, 'Alerts')
+        : ('Schedule', Icons.schedule, 'Schedules');
+    final shortcut = DeviceAction(
+      title: title,
+      glyph: Icon(icon, color: _brand, size: 24),
+      onTap: () => showElegantToast(context, '$soon coming soon'),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       spacing: _gap,
       children: [
         _StatsCard(stats: device.stats),
-        if (shortcuts.isNotEmpty)
-          Row(
-            spacing: _gap,
-            children: [for (final s in shortcuts) Expanded(child: s)],
-          ),
-        ..._primaryControls(),
-      ],
-    );
-  }
-
-  /// The unlock button centred in the space above the tiles, which fill the
-  /// bottom two to a row.
-  Widget _lockLayout(BuildContext context, List<Widget> shortcuts) {
-    final tiles = [
-      ...shortcuts,
-      for (final card in device.infoCards)
-        _ShortcutTile(
-          title: card.title,
-          onTap: () => _showInfoSheet(context, card),
-          child: _InfoGlyph(card: card),
+        GlassyContainer(
+          height: 84,
+          width: double.infinity,
+          padding: EdgeInsets.zero,
+          onTap: shortcut.onTap,
+          child: DeviceActionFace(shortcut),
         ),
-    ];
-    final w = MediaQuery.sizeOf(context).width;
-    return Column(
-      children: [
-        Expanded(
-          child: Center(
-            child: DeviceLockButton(
-              device: device,
-              deviceKey: deviceKey,
-              size: (w * 0.36).clamp(124.0, 160.0),
-            ),
-          ),
-        ),
-        for (var i = 0; i < tiles.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: _gap),
-          Row(
-            spacing: _gap,
-            children: [
-              Expanded(child: tiles[i]),
-              Expanded(
-                child: i + 1 < tiles.length ? tiles[i + 1] : const SizedBox(),
-              ),
-            ],
-          ),
-        ],
-      ],
-    );
-  }
-
-  /// A locker's page, as on the OTP Locker: the hold-to-unlock button that
-  /// stays open until tapped, over four glass shortcuts.
-  Widget _lockerLayout(BuildContext context) {
-    const battery = 76;
-    void soon(String what) => showElegantToast(context, '$what coming soon');
-    final tiles = [
-      _ShortcutTile(
-        title: 'Generate OTP',
-        onTap: () => soon('OTP generation'),
-        child: const Icon(Icons.pin_rounded, color: _brand, size: 26),
-      ),
-      _ShortcutTile(
-        title: 'Battery : $battery%',
-        onTap: () =>
-            showElegantToast(context, '${device.name} battery is at $battery%'),
-        child: const _BatteryGlyph(level: battery / 100),
-      ),
-      _ShortcutTile(
-        title: 'Manage User',
-        onTap: () => soon('User management'),
-        child: _AvatarStack(count: device.userCount),
-      ),
-      _ShortcutTile(
-        title: 'Activity Trail',
-        onTap: () => soon('${device.name} activity'),
-        child: const Icon(Icons.access_time_filled, color: _brand, size: 24),
-      ),
-    ];
-    final w = MediaQuery.sizeOf(context).width;
-    return Column(
-      children: [
-        Expanded(
-          child: Align(
-            alignment: const Alignment(0, 0.55),
-            child: DeviceLockButton(
-              device: device,
-              deviceKey: deviceKey,
-              size: (w * 0.31).clamp(116.0, 140.0),
-            ),
-          ),
-        ),
-        for (var i = 0; i < tiles.length; i += 2) ...[
-          if (i > 0) const SizedBox(height: _gap),
-          Row(
-            spacing: _gap,
-            children: [
-              Expanded(child: tiles[i]),
-              Expanded(child: tiles[i + 1]),
-            ],
-          ),
-        ],
+        DevicePowerPill(device: device, deviceKey: deviceKey),
+        if (device.kind == DeviceKind.light)
+          DeviceBrightnessCard(deviceKey: deviceKey),
       ],
     );
   }
@@ -170,81 +174,8 @@ class DeviceControlPanel extends StatelessWidget {
       useRootNavigator: true,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
-      builder: (_) => _InfoSheet(deviceName: device.name, card: card),
+      builder: (_) => _InfoSheet(deviceName: name, card: card),
     );
-  }
-
-  List<Widget> _shortcuts(BuildContext context) {
-    final trailId = device.trailDeviceId;
-    final trailDevice = trailId == null
-        ? null
-        : demoTrailDevices.where((d) => d.id == trailId).firstOrNull;
-
-    return [
-      if (device.userCount > 0)
-        _ShortcutTile(
-          title: 'Manage User',
-          onTap: () => showElegantToast(context, 'User management coming soon'),
-          child: _AvatarStack(count: device.userCount),
-        ),
-      if (trailDevice != null)
-        _ShortcutTile(
-          title: 'Activity Trail',
-          onTap: () => Navigator.of(context).push(
-            MaterialPageRoute<void>(
-              builder: (_) => DeviceActivityScreen(device: trailDevice),
-            ),
-          ),
-          child: const Icon(Icons.access_time_filled, color: _brand, size: 24),
-        ),
-      if ((device.userCount == 0 || trailDevice == null) &&
-          !(device.kind == DeviceKind.lock && device.infoCards.isNotEmpty))
-        switch (device.kind) {
-          DeviceKind.camera || DeviceKind.doorbell => _ShortcutTile(
-            title: 'Recordings',
-            onTap: () => showElegantToast(context, 'Recordings coming soon'),
-            child: const Icon(Icons.video_library, color: _brand, size: 24),
-          ),
-          DeviceKind.sensor => _ShortcutTile(
-            title: 'Alerts',
-            onTap: () => showElegantToast(context, 'Alerts coming soon'),
-            child: const Icon(
-              Icons.notifications_active,
-              color: _brand,
-              size: 24,
-            ),
-          ),
-          DeviceKind.light || DeviceKind.appliance => _ShortcutTile(
-            title: 'Schedule',
-            onTap: () => showElegantToast(context, 'Schedules coming soon'),
-            child: const Icon(Icons.schedule, color: _brand, size: 24),
-          ),
-          DeviceKind.lock => _ShortcutTile(
-            title: 'Settings',
-            onTap: () => showElegantToast(context, 'Lock settings coming soon'),
-            child: const Icon(Icons.settings, color: _brand, size: 24),
-          ),
-        },
-    ];
-  }
-
-  List<Widget> _primaryControls() {
-    switch (device.kind) {
-      case DeviceKind.lock:
-        return const []; // Laid out by _lockLayout.
-      case DeviceKind.camera:
-      case DeviceKind.doorbell:
-        return [_LiveView(title: device.name)];
-      case DeviceKind.light:
-        return [
-          DevicePowerPill(device: device, deviceKey: deviceKey),
-          DeviceBrightnessCard(deviceKey: deviceKey),
-        ];
-      case DeviceKind.appliance:
-        return [DevicePowerPill(device: device, deviceKey: deviceKey)];
-      case DeviceKind.sensor:
-        return [DevicePowerPill(device: device, deviceKey: deviceKey)];
-    }
   }
 }
 
@@ -301,183 +232,6 @@ class _StatsCard extends StatelessWidget {
   }
 }
 
-class _ShortcutTile extends StatelessWidget {
-  const _ShortcutTile({
-    required this.title,
-    required this.child,
-    required this.onTap,
-  });
-
-  final String title;
-  final Widget child;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassyContainer(
-      height: 84,
-      width: double.infinity,
-      padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          Text(title, style: _labelStyle),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-/// An upright battery that fills to [level] when it first appears.
-class _BatteryGlyph extends StatelessWidget {
-  const _BatteryGlyph({required this.level});
-
-  final double level;
-
-  @override
-  Widget build(BuildContext context) {
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: level),
-      duration: const Duration(milliseconds: 1400),
-      curve: Curves.easeOutCubic,
-      builder: (context, value, _) => SizedBox(
-        width: 16,
-        height: 26,
-        child: Column(
-          children: [
-            Container(
-              width: 7,
-              height: 3,
-              decoration: const BoxDecoration(
-                color: _brand,
-                borderRadius: BorderRadius.vertical(top: Radius.circular(1.5)),
-              ),
-            ),
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(2),
-                decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(3.5),
-                  border: Border.all(color: _brand, width: 2),
-                ),
-                alignment: Alignment.bottomCenter,
-                child: FractionallySizedBox(
-                  heightFactor: value,
-                  widthFactor: 1,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: _brand,
-                      borderRadius: BorderRadius.circular(1.5),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// "+3" chip followed by three overlapping avatars.
-class _AvatarStack extends StatelessWidget {
-  const _AvatarStack({required this.count});
-
-  final int count;
-
-  static const _faces = [
-    'images/pfp1.png',
-    'images/pfp2.png',
-    'images/pfp3.png',
-  ];
-  static const _size = 28.0;
-  static const _overlap = 10.0;
-
-  @override
-  Widget build(BuildContext context) {
-    final shown = count.clamp(0, _faces.length);
-    final extra = count - shown;
-    final items = <Widget>[
-      if (extra > 0)
-        Container(
-          alignment: Alignment.center,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(color: _brand.withValues(alpha: 0.15)),
-          ),
-          child: Text(
-            '+$extra',
-            style: const TextStyle(
-              fontSize: 12,
-              color: _brand,
-              fontFamily: 'GEG',
-              package: 'godrej_one_sdk',
-              fontWeight: FontWeight.w700,
-            ),
-          ),
-        ),
-      for (var i = 0; i < shown; i++)
-        DecoratedBox(
-          decoration: BoxDecoration(
-            shape: BoxShape.circle,
-            border: Border.all(color: Colors.white, width: 1.5),
-          ),
-          child: ClipOval(
-            child: Image.asset(
-              _faces[i],
-              package: 'godrej_one_sdk',
-              fit: BoxFit.cover,
-            ),
-          ),
-        ),
-    ];
-
-    return SizedBox(
-      height: _size,
-      width: _size + (items.length - 1) * (_size - _overlap),
-      child: Stack(
-        children: [
-          for (var i = 0; i < items.length; i++)
-            Positioned(
-              left: i * (_size - _overlap),
-              width: _size,
-              height: _size,
-              child: items[i],
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-class _LiveView extends StatelessWidget {
-  const _LiveView({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return GlassyContainer(
-      height: 150,
-      width: double.infinity,
-      title: title,
-      subtitle: 'Live',
-      subtitleIcon: Icons.circle,
-      subtitleIconColor: const Color(0xFFEF4444),
-      caption: 'Tap to expand',
-      imageExists: true,
-      imagePath: 'images/camera_dummy_img.png',
-      mediaLayout: GlassyMediaLayout.panel,
-      mediaWidthFactor: 0.58,
-      onTap: () => showElegantToast(context, 'Full screen view coming soon'),
-    );
-  }
-}
-
 /// A lock's hold-to-unlock button: a door lock's, which locks itself again,
 /// or a locker's, which stays open until it's tapped.
 class DeviceLockButton extends StatelessWidget {
@@ -504,20 +258,17 @@ class DeviceLockButton extends StatelessWidget {
       );
     }
     return RoundHoldToUnlock(
-      target: _target(device.name),
+      target: _target,
       size: size,
       secondsLeft: states.secondsLeft(deviceKey),
       onUnlocked: () => states.unlock(deviceKey),
     );
   }
 
-  /// "Main Door Lock" → "main door"; a model name like "GSL D1" is kept
-  /// as written.
-  static String _target(String name) {
-    final lower = name.toLowerCase();
-    return lower.endsWith(' lock')
-        ? lower.substring(0, lower.length - 5)
-        : name;
+  /// "main door", for a lock on a door the resident has a name for.
+  String? get _target {
+    final place = device.place?.toLowerCase();
+    return place != null && place.endsWith('door') ? place : null;
   }
 }
 
@@ -687,61 +438,6 @@ class DeviceBrightnessCard extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-/// An info card's glyph: its product shot or icon, a status beside it, or
-/// its readings' icons in a row.
-class _InfoGlyph extends StatelessWidget {
-  const _InfoGlyph({required this.card});
-
-  final DeviceInfoCard card;
-
-  @override
-  Widget build(BuildContext context) {
-    if (card.showDetailIcons) {
-      return Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        spacing: 12,
-        children: [
-          for (final stat in card.details)
-            Badge(
-              isLabelVisible: stat.dot != null,
-              smallSize: 7,
-              backgroundColor: stat.dot,
-              child: Icon(stat.icon, color: _brand, size: 22),
-            ),
-        ],
-      );
-    }
-    final image = card.image;
-    final glyph = image != null
-        ? Image.asset(
-            image,
-            package: 'godrej_one_sdk',
-            height: 30,
-            filterQuality: FilterQuality.medium,
-          )
-        : Icon(card.icon, color: _brand, size: 24);
-    if (card.status == null) return glyph;
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.center,
-      children: [
-        glyph,
-        const SizedBox(width: 10),
-        if (card.statusDot != null) ...[
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: card.statusDot,
-              shape: BoxShape.circle,
-            ),
-            child: const SizedBox.square(dimension: 8),
-          ),
-          const SizedBox(width: 5),
-        ],
-        Text(card.status!, style: _labelStyle.copyWith(fontSize: 13)),
-      ],
     );
   }
 }

@@ -25,7 +25,10 @@ import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 /// {id, icon, tooltip} in the app; nothing here can drift out of sync with
 /// it.
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key});
+  const HomeShell({super.key, this.startOn});
+
+  /// A page to start on, already open over Home.
+  final Widget? startOn;
 
   @override
   State<HomeShell> createState() => _HomeShellState();
@@ -39,7 +42,11 @@ class _HomeShellState extends State<HomeShell> {
     super.initState();
     // In the order of [BottomBarProvider.defaultItems].
     _tabs = [
-      const TabNavigator(tabId: 'home', root: HomeScreen()),
+      TabNavigator(
+        tabId: 'home',
+        root: const HomeScreen(),
+        startOn: widget.startOn,
+      ),
       const ActivityTrailsScreen(),
       const DevicesScreen(),
       const MySpacesScreen(),

@@ -342,8 +342,8 @@ class HouseDeviceCard extends StatelessWidget {
           if (device.alert case final alert?) _AlertLine(device.health, alert),
           if (device.isLight) _Brightness(id: id),
           if (device.isLock) _LockStage(device: device),
-          if (device.device.kind == DeviceKind.camera)
-            _CameraPicture(onTap: onOpen),
+          if (device.device.feed case final feed?)
+            _CameraPicture(feed: feed, onTap: onOpen),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
             child: SizedBox(
@@ -482,8 +482,9 @@ class _LockStage extends StatelessWidget {
 }
 
 class _CameraPicture extends StatelessWidget {
-  const _CameraPicture({required this.onTap});
+  const _CameraPicture({required this.feed, required this.onTap});
 
+  final String feed;
   final VoidCallback onTap;
 
   @override
@@ -492,7 +493,7 @@ class _CameraPicture extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
       child: Semantics(
         button: true,
-        label: 'Live picture. Opens the camera',
+        label: 'Live picture. Opens the device',
         excludeSemantics: true,
         onTap: onTap,
         child: GestureDetector(
@@ -506,7 +507,7 @@ class _CameraPicture extends StatelessWidget {
                 fit: StackFit.expand,
                 children: [
                   Image.asset(
-                    'images/camera_dummy_img.png',
+                    feed,
                     package: 'godrej_one_sdk',
                     fit: BoxFit.cover,
                   ),

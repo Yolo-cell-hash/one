@@ -21,7 +21,12 @@ import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 /// while it animates, which would flash between two pages that draw their
 /// own backgrounds — [_transitions] turns the fill off.
 class TabNavigator extends StatefulWidget {
-  const TabNavigator({super.key, required this.tabId, required this.root});
+  const TabNavigator({
+    super.key,
+    required this.tabId,
+    required this.root,
+    this.startOn,
+  });
 
   /// The id of the tab every back press falls back to.
   static const homeTabId = 'home';
@@ -31,6 +36,9 @@ class TabNavigator extends StatefulWidget {
 
   /// The tab's first page.
   final Widget root;
+
+  /// A page already open over [root] when the tab first appears.
+  final Widget? startOn;
 
   @override
   State<TabNavigator> createState() => _TabNavigatorState();
@@ -108,10 +116,10 @@ class _TabNavigatorState extends State<TabNavigator> {
           data: Theme.of(context).copyWith(pageTransitionsTheme: _transitions),
           child: Navigator(
             key: _navigatorKey,
-            onGenerateRoute: (settings) => MaterialPageRoute<void>(
-              settings: settings,
-              builder: (_) => widget.root,
-            ),
+            onGenerateInitialRoutes: (_, _) => [
+              for (final page in [widget.root, ?widget.startOn])
+                MaterialPageRoute<void>(builder: (_) => page),
+            ],
           ),
         ),
       ),

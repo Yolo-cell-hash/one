@@ -4,6 +4,7 @@ import 'package:home_3d/testing.dart';
 
 import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/widgets/device_control_panel.dart';
+import 'package:godrej_one_sdk/widgets/doorbell_picture.dart';
 import 'package:godrej_one_sdk/widgets/home_3d_panels.dart';
 import 'package:godrej_one_sdk/widgets/space_toggle.dart';
 
@@ -137,17 +138,23 @@ void main() {
     await tester.close();
   });
 
-  testWidgets('offline and unsupported devices say so', (tester) async {
+  testWidgets('an offline device says so', (tester) async {
     await tester.openHome3D();
-    for (final (id, message) in [
-      ('master_bedroom/Wardrobe Lock', 'Astron is offline'),
-      ('entrance/VDP', 'VDP coming soon'),
-    ]) {
-      await tester.tapPin(id);
-      expect(find.text(message), findsOneWidget);
-      expect(find.byType(HousePanel), findsNothing);
-      await tester.play(2500);
-    }
+    await tester.tapPin('kids_bedroom/Rion');
+    expect(find.text('Rion is offline'), findsOneWidget);
+    expect(find.byType(HousePanel), findsNothing);
+    await tester.close();
+  });
+
+  testWidgets('the door phone shows its picture and opens its page', (
+    tester,
+  ) async {
+    await tester.openHome3D();
+    await tester.tapPin('entrance/VDP');
+    expect(find.text('Main door · Live'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Live picture. Opens the device'));
+    await tester.play(900);
+    expect(find.byType(DoorbellPicture), findsOneWidget);
     await tester.close();
   });
 
@@ -286,7 +293,8 @@ void main() {
       'Kitchen',
       'IoT 9, Locked',
       'Smart TV, On',
-      'Astron, Offline',
+      'Astron, Locked',
+      'Rion, Offline',
     ]) {
       expect(find.semantics.byLabel(label), findsOne, reason: label);
     }

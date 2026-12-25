@@ -1,4 +1,5 @@
 import 'dart:math' as math;
+import 'dart:ui' show ImageFilter;
 
 import 'package:flutter/material.dart';
 
@@ -10,21 +11,23 @@ const _green = Color(0xFF8DFC63);
 const _holdDuration = Duration(milliseconds: 1200);
 
 /// A device page's round unlock button, which breathes soft waves while it
-/// waits. Press and hold: the button sinks a little, the green ring sweeps
-/// round it and the phone ticks harder and faster; let go early and it
-/// rewinds. When the ring closes it knocks twice, ripples and springs open.
-/// It snaps locked again with a click when [secondsLeft] runs out.
+/// waits in its green ring. Press and hold: the button sinks a little, the
+/// ring clears and sweeps round again, thicker, and the phone ticks harder
+/// and faster; let go early and it rewinds. When the ring closes it knocks
+/// twice, ripples and springs open. It snaps locked again with a click when
+/// [secondsLeft] runs out.
 class RoundHoldToUnlock extends StatefulWidget {
   const RoundHoldToUnlock({
     super.key,
-    required this.target,
-    this.size = 140,
+    this.target,
+    this.size = 129,
     required this.secondsLeft,
     required this.onUnlocked,
   });
 
-  /// What gets unlocked, for the hint — "main door".
-  final String target;
+  /// What gets unlocked, for the hint — "main door"; the hint does without
+  /// when it's `null`.
+  final String? target;
   final double size;
 
   /// While it's open, the seconds until it locks again; `null` when locked.
@@ -57,6 +60,11 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
   );
 
   bool get _unlocked => widget.secondsLeft != null;
+
+  String get _hint => switch (widget.target) {
+    final target? => 'Press and hold to unlock the $target',
+    null => 'Press and hold to unlock',
+  };
 
   @override
   void didUpdateWidget(RoundHoldToUnlock old) {
@@ -119,7 +127,7 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
           button: true,
           label: _unlocked
               ? 'Unlocked, locks again in ${widget.secondsLeft} seconds'
-              : 'Press and hold to unlock the ${widget.target}',
+              : _hint,
           child: Listener(
             behavior: HitTestBehavior.opaque,
             onPointerDown: _down,
@@ -166,19 +174,19 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
             ),
           ),
         ),
-        const SizedBox(height: 16),
+        const SizedBox(height: 18),
         AnimatedSwitcher(
           duration: const Duration(milliseconds: 200),
           child: Text(
             _unlocked
                 ? 'Unlocked · Locks again in ${widget.secondsLeft}s'
-                : 'Press and hold to unlock the ${widget.target}',
+                : _hint,
             key: ValueKey(widget.secondsLeft),
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontFamily: 'GEG',
               package: 'godrej_one_sdk',
-              fontSize: 14,
+              fontSize: 14.5,
               color: Colors.white,
               shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
             ),
@@ -189,8 +197,8 @@ class _RoundHoldToUnlockState extends State<RoundHoldToUnlock>
   }
 }
 
-/// The button: a frosted disc with a faint rim, the green ring over
-/// [progress] of it, and the padlock, which springs open.
+/// The button: a frosted disc inside its ring, with a fine white circle on
+/// it like a pressed edge, and the padlock, which springs open.
 class _Face extends StatelessWidget {
   const _Face({
     required this.size,
@@ -207,43 +215,42 @@ class _Face extends StatelessWidget {
     return SizedBox.square(
       dimension: size,
       child: CustomPaint(
-        painter: _RingPainter(progress: progress, glow: unlocked),
-        child: Padding(
-          padding: EdgeInsets.all(size * 0.075),
-          child: DecoratedBox(
-            decoration: BoxDecoration(
-              shape: BoxShape.circle,
-              gradient: const RadialGradient(
-                center: Alignment(-0.3, -0.4),
-                radius: 1.1,
-                colors: [Color(0xFFFDFDFD), Color(0xFFEDEBEC)],
-              ),
-              border: Border.all(
-                color: Colors.white.withValues(alpha: 0.9),
-                width: 1.5,
-              ),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withValues(alpha: 0.16),
-                  blurRadius: 18,
-                  offset: const Offset(0, 6),
-                ),
-              ],
-            ),
-            child: Center(
-              child: AnimatedSwitcher(
-                duration: const Duration(milliseconds: 420),
-                switchInCurve: Curves.easeOutBack,
-                transitionBuilder: (child, animation) => RotationTransition(
-                  turns: Tween(begin: -0.12, end: 0.0).animate(animation),
-                  child: ScaleTransition(scale: animation, child: child),
-                ),
-                child: Icon(
-                  unlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
-                  key: ValueKey(unlocked),
-                  color: _brand,
-                  size: size * 0.27,
-                ),
+        foregroundPainter: _RingPainter(progress: progress, glow: unlocked),
+        child: ClipOval(
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+            child: ColoredBox(
+              color: const Color(0xD6F8F8F8),
+              child: Stack(
+                alignment: Alignment.center,
+                children: [
+                  SizedBox.square(
+                    dimension: size * 0.85,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: Colors.white.withValues(alpha: 0.18),
+                        border: Border.all(
+                          color: Colors.white.withValues(alpha: 0.9),
+                        ),
+                      ),
+                    ),
+                  ),
+                  AnimatedSwitcher(
+                    duration: const Duration(milliseconds: 420),
+                    switchInCurve: Curves.easeOutBack,
+                    transitionBuilder: (child, animation) => RotationTransition(
+                      turns: Tween(begin: -0.12, end: 0.0).animate(animation),
+                      child: ScaleTransition(scale: animation, child: child),
+                    ),
+                    child: Icon(
+                      unlocked ? Icons.lock_open_rounded : Icons.lock_rounded,
+                      key: ValueKey(unlocked),
+                      color: _brand,
+                      size: size * 0.26,
+                    ),
+                  ),
+                ],
               ),
             ),
           ),
@@ -291,41 +298,48 @@ class _Wave extends StatelessWidget {
   }
 }
 
-/// A faint white track with the green ring drawn over [progress] of it,
-/// clockwise from the top; with [glow], a soft green halo.
+/// A fine green ring, which gives way to a white track while the button is
+/// held, with a thicker one drawn over [progress] of it, clockwise from the
+/// top; with [glow], a soft green halo.
 class _RingPainter extends CustomPainter {
   const _RingPainter({required this.progress, required this.glow});
 
   final double progress;
   final bool glow;
 
-  static const _stroke = 5.0;
+  static const _rest = 3.0;
+  static const _held = 5.0;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rect = (Offset.zero & size).deflate(_stroke / 2 + 1);
+    final outer = Offset.zero & size;
     final paint = Paint()
       ..style = PaintingStyle.stroke
-      ..strokeWidth = _stroke;
-
-    canvas.drawOval(rect, paint..color = Colors.white.withValues(alpha: 0.55));
+      ..strokeWidth = _rest
+      ..color = Color.lerp(
+        _green,
+        Colors.white.withValues(alpha: 0.55),
+        glow ? 0 : (progress * 12).clamp(0, 1),
+      )!;
+    canvas.drawOval(outer.deflate(_rest / 2), paint);
     if (glow) {
       canvas.drawOval(
-        rect,
+        outer.deflate(_held / 2),
         Paint()
           ..style = PaintingStyle.stroke
-          ..strokeWidth = _stroke + 6
+          ..strokeWidth = _held + 6
           ..color = _green.withValues(alpha: 0.35)
           ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
       );
     }
     if (progress <= 0) return;
     canvas.drawArc(
-      rect,
+      outer.deflate(_held / 2),
       -math.pi / 2,
       2 * math.pi * progress,
       false,
       paint
+        ..strokeWidth = _held
         ..strokeCap = StrokeCap.round
         ..color = _green,
     );

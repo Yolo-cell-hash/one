@@ -62,6 +62,8 @@ flutter:
     - images/devices/
     - images/devices/home/
     - images/properties/
+    - images/backdrops/
+    - images/cameras/
 
   shaders:
     - shaders/gia_orb.frag

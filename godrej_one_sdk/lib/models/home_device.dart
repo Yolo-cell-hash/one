@@ -101,6 +101,7 @@ class HomeDevice {
       imageTop: 21,
       imageRight: 25,
       imageHeight: 71,
+      page: DevicePage('entrance', 'VDP'),
     ),
     HomeDevice(
       id: 'gsl_d1',
@@ -154,8 +155,6 @@ class HomeDevice {
       imageRight: 19,
       imageHeight: 61,
       page: DevicePage('master_bedroom', 'Wardrobe Lock'),
-      health: DeviceHealth.offline,
-      alert: '{name} is offline. Check its batteries',
     ),
     HomeDevice(
       id: 'rion',
@@ -166,6 +165,8 @@ class HomeDevice {
       imageRight: 20,
       imageHeight: 57,
       page: DevicePage('kids_bedroom', 'Rion'),
+      health: DeviceHealth.offline,
+      alert: '{name} is offline. Check its batteries',
     ),
   ];
 }

@@ -26,35 +26,32 @@ class DeviceStat {
   final Color? dot;
 }
 
-/// A card under a lock's unlock button — "Device Vitals", "Gateway" — that
-/// opens a sheet of its [details].
+/// A tile under a lock's unlock button — "Device Vitals", "Gateway" — that
+/// opens a sheet of its [details], or says it's coming soon without any.
 class DeviceInfoCard {
   const DeviceInfoCard({
     required this.title,
-    required this.details,
+    this.glyph,
     this.icon,
+    this.battery,
+    this.details = const [],
     this.image,
-    this.status,
-    this.statusDot,
     this.note,
-    this.showDetailIcons = false,
-  });
+  }) : assert(glyph != null || icon != null || battery != null);
 
   final String title;
 
-  /// The card's glyph, or a product shot ([image]) in its place.
+  /// The tile's glyph: one of the design's icons, by its name in
+  /// `images/svgs`; a Material icon; or a battery filled this far, 0 to 1.
+  final String? glyph;
   final IconData? icon;
-  final String? image;
-
-  /// A short status beside the glyph — "Offline" — with its dot.
-  final String? status;
-  final Color? statusDot;
-
-  /// Shows [details]' icons, with their dots, as the card's glyph.
-  final bool showDetailIcons;
+  final double? battery;
 
   /// The sheet's readings.
   final List<DeviceStat> details;
+
+  /// A product shot over the sheet's readings.
+  final String? image;
 
   /// A line under the readings in the sheet.
   final String? note;
@@ -66,6 +63,7 @@ class SpaceDevice {
     required this.name,
     required this.kind,
     String? cardTitle,
+    String? pageTitle,
     this.place,
     this.image,
     this.icon,
@@ -75,18 +73,27 @@ class SpaceDevice {
     this.trailDeviceId,
     this.userCount = 0,
     this.infoCards = const [],
-    this.comingSoon = false,
     this.lockerStyle = false,
     this.alwaysOn = false,
     this.backdrop,
+    this.feed,
   }) : assert(image != null || icon != null),
+       assert(
+         (kind != DeviceKind.camera && kind != DeviceKind.doorbell) ||
+             feed != null,
+       ),
        cardTitle = cardTitle ?? name,
+       pageTitle = pageTitle ?? cardTitle ?? name,
        customStats = stats;
 
   final String name;
 
   /// The product's name, and where it's fitted, on its card in the room.
   final String cardTitle;
+
+  /// The product's name at the top of its own page, which has room to spell
+  /// it out.
+  final String pageTitle;
   final String? place;
   final DeviceKind kind;
 
@@ -103,17 +110,15 @@ class SpaceDevice {
   /// Trail" shortcut on the device page when set.
   final String? trailDeviceId;
 
-  /// People with access (locks); shows "Manage User" when non-zero.
+  /// People with access to a lock, a camera or a video door phone.
   final int userCount;
 
-  /// Cards under a lock's unlock button.
+  /// Tiles under a lock's unlock button, over "Manage User".
   final List<DeviceInfoCard> infoCards;
 
-  /// Not supported in the app yet: tapping it says so instead of opening
-  /// its page.
-  final bool comingSoon;
-
-  /// A locker (NX Pro): hold to unlock, tap to lock, with no auto-lock.
+  /// A locker (NX Pro), opened with an OTP: its page has no unlock button.
+  /// In the 3D home it's held to unlock and tapped to lock, with no
+  /// auto-lock.
   final bool lockerStyle;
 
   /// Left alone by its room's master switch, like a refrigerator.
@@ -123,62 +128,17 @@ class SpaceDevice {
   /// room's, until the resident gives either one a photo of their own.
   final String? backdrop;
 
+  /// A camera's or a video door phone's picture: a still, until they stream.
+  final String? feed;
+
   /// Readings specific to this device; `null` uses [kind]'s defaults.
   final List<DeviceStat>? customStats;
 
   /// The status card's readings — [customStats], or sensible defaults for
-  /// the device's [kind].
-  List<DeviceStat> get stats => customStats ?? _defaultStats[kind]!;
+  /// the device's [kind]. Locks and cameras have no such card.
+  List<DeviceStat> get stats => customStats ?? _defaultStats[kind] ?? const [];
 
   static const Map<DeviceKind, List<DeviceStat>> _defaultStats = {
-    DeviceKind.lock: [
-      DeviceStat(
-        label: 'Door',
-        icon: Icons.door_front_door_outlined,
-        value: 'Closed',
-        dot: _green,
-      ),
-      DeviceStat(
-        label: 'Battery',
-        icon: Icons.battery_charging_full_outlined,
-        value: 'Good',
-        dot: _green,
-      ),
-      DeviceStat(label: 'Status', icon: Icons.bluetooth, value: 'BLE'),
-    ],
-    DeviceKind.doorbell: [
-      DeviceStat(
-        label: 'Status',
-        icon: Icons.wifi,
-        value: 'Online',
-        dot: _green,
-      ),
-      DeviceStat(
-        label: 'Battery',
-        icon: Icons.battery_5_bar_outlined,
-        value: '72%',
-        dot: _green,
-      ),
-      DeviceStat(
-        label: 'Last ring',
-        icon: Icons.notifications_none,
-        value: '10:12 AM',
-      ),
-    ],
-    DeviceKind.camera: [
-      DeviceStat(
-        label: 'Status',
-        icon: Icons.wifi,
-        value: 'Online',
-        dot: _green,
-      ),
-      DeviceStat(label: 'Storage', icon: Icons.sd_card_outlined, value: '64%'),
-      DeviceStat(
-        label: 'Night',
-        icon: Icons.nightlight_outlined,
-        value: 'Auto',
-      ),
-    ],
     DeviceKind.light: [
       DeviceStat(
         label: 'Status',
@@ -278,23 +238,6 @@ String? listedSpaceOf(String trailDeviceId) => demoSpaces
     .firstOrNull
     ?.listedId;
 
-/// The IoT 9 lock's readings: its "Device Vitals" card.
-const _iot9Vitals = [
-  DeviceStat(
-    label: 'Door',
-    icon: Icons.door_front_door_outlined,
-    value: 'Closed',
-    dot: _green,
-  ),
-  DeviceStat(
-    label: 'Battery',
-    icon: Icons.battery_charging_full_outlined,
-    value: 'Critical',
-    dot: _red,
-  ),
-  DeviceStat(label: 'Status', icon: Icons.bluetooth, value: 'BLE'),
-];
-
 /// Placeholder data until the spaces / devices APIs are wired up.
 const List<Space> demoSpaces = [
   Space(
@@ -311,21 +254,34 @@ const List<Space> demoSpaces = [
         image: 'images/devices/home/iot9.png',
         trailDeviceId: 'iot9',
         userCount: 6,
-        stats: _iot9Vitals,
+        backdrop: 'images/backdrops/front_door.jpg',
         infoCards: [
           DeviceInfoCard(
             title: 'Device Vitals',
-            showDetailIcons: true,
-            details: _iot9Vitals,
+            glyph: 'device_vitals',
+            details: [
+              DeviceStat(
+                label: 'Door',
+                icon: Icons.door_front_door_outlined,
+                value: 'Closed',
+                dot: _green,
+              ),
+              DeviceStat(
+                label: 'Battery',
+                icon: Icons.battery_charging_full_outlined,
+                value: 'Critical',
+                dot: _red,
+              ),
+              DeviceStat(label: 'Status', icon: Icons.bluetooth, value: 'BLE'),
+            ],
             note:
                 'The battery is critical. Change it soon so the lock keeps '
                 'working.',
           ),
           DeviceInfoCard(
             title: 'Gateway',
+            glyph: 'gateway',
             image: 'images/devices/iot9_gateway.png',
-            status: 'Offline',
-            statusDot: _amber,
             details: [
               DeviceStat(
                 label: 'Status',
@@ -368,12 +324,15 @@ const List<Space> demoSpaces = [
       ),
       SpaceDevice(
         name: 'VDP',
+        pageTitle: 'Video Door Phone',
         kind: DeviceKind.doorbell,
-        comingSoon: true,
         place: 'Main door',
         image: 'images/devices/home/vdb.png',
         imageHeightFactor: 0.68,
         trailDeviceId: 'vdb',
+        userCount: 6,
+        backdrop: 'images/backdrops/front_porch.jpg',
+        feed: 'images/cameras/front_door.jpg',
       ),
       SpaceDevice(
         name: 'Entrance Camera',
@@ -383,6 +342,8 @@ const List<Space> demoSpaces = [
         image: 'images/devices/home/eve_pro_4g_bullet.png',
         imageHeightFactor: 0.55,
         trailDeviceId: 'eve_bullet',
+        userCount: 6,
+        feed: 'images/cameras/driveway.jpg',
       ),
       SpaceDevice(
         name: 'Foyer Lights',
@@ -506,10 +467,31 @@ const List<Space> demoSpaces = [
         image: 'images/devices/home/nx_pro.png',
         imageWidthFactor: 0.46,
         imageHeightFactor: 0.5,
-        userCount: 4,
+        userCount: 6,
         trailDeviceId: 'nx_pro',
         lockerStyle: true,
-        backdrop: 'images/nx_pro_wardrobe.jpg',
+        backdrop: 'images/backdrops/wardrobe_safe.jpg',
+        infoCards: [
+          DeviceInfoCard(title: 'Generate OTP', glyph: 'otp'),
+          DeviceInfoCard(
+            title: 'Battery : 76%',
+            battery: 0.76,
+            details: [
+              DeviceStat(
+                label: 'Level',
+                icon: Icons.battery_5_bar_rounded,
+                value: '76%',
+                dot: _green,
+              ),
+              DeviceStat(
+                label: 'Status',
+                icon: Icons.check_circle_outline_rounded,
+                value: 'Good',
+                dot: _green,
+              ),
+            ],
+          ),
+        ],
       ),
       SpaceDevice(
         name: 'Wardrobe Lock',
@@ -519,7 +501,35 @@ const List<Space> demoSpaces = [
         image: 'images/devices/home/astron.png',
         imageHeightFactor: 0.6,
         trailDeviceId: 'astron',
-        userCount: 2,
+        userCount: 6,
+        backdrop: 'images/backdrops/astron.jpg',
+        infoCards: [
+          DeviceInfoCard(
+            title: 'Device Vitals',
+            glyph: 'device_vitals',
+            details: [
+              DeviceStat(
+                label: 'Status',
+                icon: Icons.wifi,
+                value: 'Online',
+                dot: _green,
+              ),
+              DeviceStat(
+                label: 'Door',
+                icon: Icons.door_front_door_outlined,
+                value: 'Closed',
+                dot: _green,
+              ),
+              DeviceStat(
+                label: 'Battery',
+                icon: Icons.battery_charging_full_outlined,
+                value: 'Good',
+                dot: _green,
+              ),
+            ],
+          ),
+          DeviceInfoCard(title: 'Passage Mode', glyph: 'passage_mode'),
+        ],
       ),
       SpaceDevice(
         name: 'Air Conditioner',
@@ -548,6 +558,8 @@ const List<Space> demoSpaces = [
         name: 'Outdoor Camera',
         kind: DeviceKind.camera,
         icon: Icons.videocam_outlined,
+        userCount: 6,
+        feed: 'images/cameras/front_garden.jpg',
       ),
       SpaceDevice(
         name: 'Garden Lights',
@@ -568,11 +580,12 @@ const List<Space> demoSpaces = [
         place: 'Back door',
         image: 'images/devices/home/gsl_d1.png',
         trailDeviceId: 'gsl_d1',
-        userCount: 4,
+        userCount: 6,
+        backdrop: 'images/backdrops/front_door.jpg',
         infoCards: [
           DeviceInfoCard(
             title: 'Battery : 10%',
-            icon: Icons.battery_1_bar_rounded,
+            battery: 0.1,
             details: [
               DeviceStat(
                 label: 'Level',
@@ -639,6 +652,8 @@ const List<Space> demoSpaces = [
         image: 'images/devices/home/eve_pro_4g_mini_pt.png',
         imageHeightFactor: 0.6,
         trailDeviceId: 'eve_mini_pt',
+        userCount: 6,
+        feed: 'images/cameras/street.jpg',
       ),
     ],
   ),

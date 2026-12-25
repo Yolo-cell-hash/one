@@ -11,9 +11,10 @@ import 'package:godrej_one_sdk/models/property.dart';
 import 'package:godrej_one_sdk/models/space.dart';
 import 'package:godrej_one_sdk/providers/bottom_bar_provider.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
+import 'package:godrej_one_sdk/screens/cameras_screen.dart';
 import 'package:godrej_one_sdk/screens/home_shell.dart';
 import 'package:godrej_one_sdk/screens/property_screen.dart';
-import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
+import 'package:godrej_one_sdk/screens/space_detail_screen.dart';
 import 'package:godrej_one_sdk/widgets/landing_properties_panel.dart';
 import 'package:godrej_one_sdk/widgets/gia_orb.dart';
 import 'package:godrej_one_sdk/widgets/landing_top_content.dart';
@@ -116,11 +117,12 @@ class _LandingPageState extends State<LandingPage>
     if (_imagesCached) return;
     _imagesCached = true;
     GiaOrb.warmUp();
-    for (final space in demoSpaces.where((s) => s.id == 'entrance')) {
-      precacheImage(
-        AssetImage(space.image, package: 'godrej_one_sdk'),
-        context,
-      );
+    final entrance = demoSpaces.firstWhere((s) => s.id == 'entrance');
+    for (final photo in [
+      entrance.image,
+      ...entrance.devices.map((d) => d.backdrop).nonNulls,
+    ]) {
+      precacheImage(AssetImage(photo, package: 'godrej_one_sdk'), context);
     }
   }
 
@@ -170,7 +172,24 @@ class _LandingPageState extends State<LandingPage>
     _openHome(tab: 'profile');
   }
 
-  void _openHome({String tab = 'home'}) async {
+  /// Straight to all the cameras' pictures at once, over Home.
+  void _openCameras() {
+    if (_launching || _shellOpen) return;
+    _openHome(startOn: const CamerasScreen());
+  }
+
+  /// Straight to who's at the door, over Home.
+  void _openDoorbell() {
+    if (_launching || _shellOpen) return;
+    _openHome(
+      startOn: SpaceDetailScreen.forDevice(
+        spaceId: 'entrance',
+        deviceName: 'VDP',
+      ),
+    );
+  }
+
+  void _openHome({String tab = 'home', Widget? startOn}) async {
     if (!mounted) return;
     _shellOpen = true;
 
@@ -182,7 +201,7 @@ class _LandingPageState extends State<LandingPage>
     await Navigator.of(context).push(
       PageRouteBuilder(
         transitionDuration: const Duration(milliseconds: 600),
-        pageBuilder: (_, _, _) => const HomeShell(),
+        pageBuilder: (_, _, _) => HomeShell(startOn: startOn),
         transitionsBuilder: (_, animation, _, child) =>
             FadeTransition(opacity: animation, child: child),
       ),
@@ -382,7 +401,7 @@ class _LandingPageState extends State<LandingPage>
         bottom: 177,
         child: _GlassRoundButton(
           label: 'Video Door Phone',
-          onTap: () => showElegantToast(context, 'VDP coming soon'),
+          onTap: _openDoorbell,
           child: const _VdbGlyph(),
         ),
       ),
@@ -391,7 +410,7 @@ class _LandingPageState extends State<LandingPage>
         bottom: 177,
         child: _GlassRoundButton(
           label: 'Cameras',
-          onTap: () => showElegantToast(context, 'Cameras coming soon'),
+          onTap: _openCameras,
           child: const Icon(Icons.videocam_rounded, size: 36, color: _brand),
         ),
       ),

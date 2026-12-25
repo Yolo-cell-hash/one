@@ -60,7 +60,6 @@ class PlacedDevice {
 
   /// What it's doing, in a word or two.
   String statusIn(DeviceStates states) {
-    if (device.comingSoon) return 'Coming soon';
     if (isOffline) return 'Offline';
     final on = states.isOn(id);
     return switch (device.kind) {
@@ -74,14 +73,14 @@ class PlacedDevice {
   }
 
   HouseDevice inHouse(DeviceStates states) {
-    final on = !isOffline && !device.comingSoon && states.isOn(id);
+    final on = !isOffline && states.isOn(id);
     final open = states.isUnlocked(id);
     return HouseDevice(
       id: id,
       room: room,
       label: '$name, ${statusIn(states)}',
       icon: iconIn(states),
-      tone: isOffline || device.comingSoon
+      tone: isOffline
           ? PinTone.unavailable
           : open
           ? PinTone.open

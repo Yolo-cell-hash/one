@@ -9,6 +9,8 @@ import 'package:godrej_one_sdk/providers/device_states.dart';
 import 'package:godrej_one_sdk/providers/profile_store.dart';
 import 'package:godrej_one_sdk/service/show_elegant_toast.dart';
 import 'package:godrej_one_sdk/widgets/bar_metrics.dart';
+import 'package:godrej_one_sdk/widgets/camera_layout.dart';
+import 'package:godrej_one_sdk/widgets/device_actions.dart';
 import 'package:godrej_one_sdk/widgets/device_control_panel.dart';
 import 'package:godrej_one_sdk/widgets/glassy_container.dart';
 import 'package:godrej_one_sdk/widgets/greeting_header.dart';
@@ -25,8 +27,9 @@ const _cardText = TextStyle(
 
 /// One room's page: its photo full-bleed behind everything, the room's name
 /// and device count, a master switch, and a swipeable row of its devices.
-/// Tapping a device swaps the bottom half for its [DeviceControlPanel]
-/// while the photo and header stay put.
+/// Tapping a device brings up its own page: under a header with its name, a
+/// camera's picture and tiles, or any other device's [DeviceControlPanel]
+/// over its photo.
 ///
 /// Pushed onto the My Spaces tab's own navigator, so the shell's bottom bar
 /// stays in place above it.
@@ -68,9 +71,7 @@ class SpaceDetailScreen extends StatefulWidget {
   }) {
     final space = demoSpaces.where((s) => s.id == spaceId).firstOrNull;
     if (space == null) return null;
-    final device = space.devices
-        .where((d) => d.name == deviceName && !d.comingSoon)
-        .firstOrNull;
+    final device = space.devices.where((d) => d.name == deviceName).firstOrNull;
     return SpaceDetailScreen(space: space, initialDevice: device);
   }
 
@@ -153,6 +154,34 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final device = _device;
+    // Back (button or gesture) first closes an open device, then leaves
+    // the room.
+    return PopScope(
+      // Opened straight onto a device (from Home)? Back returns there,
+      // rather than stepping through the room overview first.
+      canPop: device == null || device == widget.initialDevice,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(() => _device = null);
+      },
+      child: AnimatedSwitcher(
+        duration: const Duration(milliseconds: 300),
+        switchInCurve: Curves.easeOut,
+        // The page being left stays put until the other has faded in over
+        // it, so nothing shows through the two of them.
+        switchOutCurve: const Threshold(0),
+        layoutBuilder: (current, previous) =>
+            Stack(fit: StackFit.expand, children: [...previous, ?current]),
+        child: KeyedSubtree(
+          key: ValueKey(device),
+          child: device == null ? _overview(context) : _page(context, device),
+        ),
+      ),
+    );
+  }
+
+  /// The room at the foot of its photo.
+  Widget _overview(BuildContext context) {
     final media = MediaQuery.of(context);
     final w = media.size.width;
     // Same formulas HomeShell uses for its bar, so the device row always
@@ -163,233 +192,226 @@ class _SpaceDetailScreenState extends State<SpaceDetailScreen> {
 
     final space = widget.space;
     final count = space.devices.length;
-    final device = _device;
-    // The device's own photo, or else the room's.
-    final photo =
-        context.select<ProfileStore, String?>(
-          (store) =>
-              (device == null
-                  ? null
-                  : store.devicePhoto(space.deviceKeyOf(device))) ??
-              store.spacePhoto(space.listedId),
-        ) ??
-        device?.backdrop ??
-        space.image;
-
     final states = context.watch<DeviceStates>();
+    final photo = context.select<ProfileStore, String?>(
+      (store) => store.spacePhoto(space.listedId),
+    );
 
-    // Back (button or gesture) first closes an open device, then leaves
-    // the room.
-    return PopScope(
-      // Opened straight onto a device (from Home)? Back returns there,
-      // rather than stepping through the room overview first.
-      canPop: device == null || device == widget.initialDevice,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) setState(() => _device = null);
-      },
-      child: Material(
-        color: Colors.black,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            AnimatedSwitcher(
-              duration: const Duration(milliseconds: 280),
-              child: Image(
-                image: photoImage(photo),
-                key: ValueKey(photo),
-                fit: BoxFit.cover,
-                width: double.infinity,
-                height: double.infinity,
-                gaplessPlayback: true,
+    return Material(
+      color: Colors.black,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _Photo(photo ?? space.image),
+          // Soft scrims so the white header and room name stay legible on
+          // bright photos.
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color(0x59000000),
+                  Color(0x00000000),
+                  Color(0x00000000),
+                  Color(0x4D000000),
+                ],
+                stops: [0, 0.22, 0.55, 0.85],
               ),
             ),
-            // Soft scrims so the white header and room name stay legible on
-            // bright photos.
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [
-                    Color(0x59000000),
-                    Color(0x00000000),
-                    Color(0x00000000),
-                    Color(0x4D000000),
-                  ],
-                  stops: [0, 0.22, 0.55, 0.85],
-                ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              GreetingHeader(
+                subtitle: 'Your space',
+                bottom: 12,
+                actions: [
+                  HeaderButton(
+                    label: 'Change photo',
+                    color: Colors.white.withValues(alpha: 0.8),
+                    onTap: _changePhoto,
+                    child: SvgPicture.asset(
+                      'images/svgs/camera.svg',
+                      package: 'godrej_one_sdk',
+                      width: 21,
+                    ),
+                  ),
+                ],
               ),
-            ),
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                GreetingHeader(
-                  subtitle: 'Your space',
-                  bottom: 12,
-                  actions: [
-                    HeaderButton(
-                      label: 'Change photo',
-                      color: Colors.white.withValues(alpha: 0.8),
-                      onTap: _changePhoto,
-                      child: SvgPicture.asset(
-                        'images/svgs/camera.svg',
-                        package: 'godrej_one_sdk',
-                        width: 21,
-                      ),
-                    ),
-                  ],
-                ),
-                // Same backdrop and header either way — only this part swaps
-                // between the room overview and the selected device's
-                // controls. It has all the room under the header: the
-                // overview sits at its foot, a lock centres its unlock
-                // button in it.
-                Expanded(
-                  child: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 280),
-                    switchInCurve: Curves.easeOut,
-                    switchOutCurve: Curves.easeIn,
-                    layoutBuilder: (current, previous) => Stack(
-                      alignment: Alignment.bottomCenter,
-                      children: [...previous, ?current],
-                    ),
-                    transitionBuilder: (child, animation) => FadeTransition(
-                      opacity: animation,
-                      child: SlideTransition(
-                        position: Tween(
-                          begin: const Offset(0, 0.06),
-                          end: Offset.zero,
-                        ).animate(animation),
-                        child: child,
-                      ),
-                    ),
-                    child: device == null
-                        ? Column(
-                            key: const ValueKey('overview'),
-                            // Only as tall as its content, so the switcher
-                            // can sit it at the foot of the page.
-                            mainAxisSize: MainAxisSize.min,
+              const Spacer(),
+              Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 17),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      children: [
+                        Expanded(
+                          child: Column(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 17,
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.end,
-                                  children: [
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            space.label,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 26,
-                                              color: Colors.white,
-                                              fontFamily: 'GEG',
-                                              package: 'godrej_one_sdk',
-                                              fontWeight: FontWeight.w700,
-                                              shadows: [
-                                                Shadow(
-                                                  color: Colors.black38,
-                                                  blurRadius: 8,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                          const SizedBox(height: 6),
-                                          Text(
-                                            '$count ${count == 1 ? 'device' : 'devices'}',
-                                            style: const TextStyle(
-                                              fontSize: 16,
-                                              color: Colors.white,
-                                              fontFamily: 'GEG',
-                                              package: 'godrej_one_sdk',
-                                              shadows: [
-                                                Shadow(
-                                                  color: Colors.black38,
-                                                  blurRadius: 8,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                      ),
+                              Text(
+                                space.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontSize: 26,
+                                  color: Colors.white,
+                                  fontFamily: 'GEG',
+                                  package: 'godrej_one_sdk',
+                                  fontWeight: FontWeight.w700,
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black38,
+                                      blurRadius: 8,
                                     ),
-                                    // Sits level with the room name, as in the design.
-                                    if (space.switchedKeys.isNotEmpty)
-                                      Padding(
-                                        padding: const EdgeInsets.only(
-                                          bottom: 30,
-                                        ),
-                                        child: SpaceToggle(
-                                          value: states.isRoomOn(space),
-                                          onChanged: (on) =>
-                                              states.setRoomOn(space, on),
-                                        ),
-                                      ),
                                   ],
                                 ),
                               ),
-                              const SizedBox(height: 16),
-                              SizedBox(
-                                height: cardHeight,
-                                child: ListView.separated(
-                                  scrollDirection: Axis.horizontal,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 16,
-                                  ),
-                                  // Room for the cards' soft shadows.
-                                  clipBehavior: Clip.none,
-                                  itemCount: count + 1,
-                                  separatorBuilder: (_, _) =>
-                                      const SizedBox(width: 10),
-                                  itemBuilder: (context, i) => i == 0
-                                      ? _AddDeviceCard(height: cardHeight)
-                                      : _DeviceCard(
-                                          device: space.devices[i - 1],
-                                          height: cardHeight,
-                                          width: cardHeight * 1.45,
-                                          isOn: states.isOn(
-                                            space.deviceKeyOf(
-                                              space.devices[i - 1],
-                                            ),
-                                          ),
-                                          onTap: () {
-                                            final tapped = space.devices[i - 1];
-                                            if (tapped.comingSoon) {
-                                              showElegantToast(
-                                                context,
-                                                '${tapped.name} coming soon',
-                                              );
-                                              return;
-                                            }
-                                            setState(() => _device = tapped);
-                                          },
-                                        ),
+                              const SizedBox(height: 6),
+                              Text(
+                                '$count ${count == 1 ? 'device' : 'devices'}',
+                                style: const TextStyle(
+                                  fontSize: 16,
+                                  color: Colors.white,
+                                  fontFamily: 'GEG',
+                                  package: 'godrej_one_sdk',
+                                  shadows: [
+                                    Shadow(
+                                      color: Colors.black38,
+                                      blurRadius: 8,
+                                    ),
+                                  ],
                                 ),
                               ),
                             ],
-                          )
-                        : Padding(
-                            key: ValueKey(device),
-                            padding: const EdgeInsets.symmetric(horizontal: 17),
-                            child: DeviceControlPanel(
-                              device: device,
-                              deviceKey: space.deviceKeyOf(device),
+                          ),
+                        ),
+                        // Sits level with the room name, as in the design.
+                        if (space.switchedKeys.isNotEmpty)
+                          Padding(
+                            padding: const EdgeInsets.only(bottom: 30),
+                            child: SpaceToggle(
+                              value: states.isRoomOn(space),
+                              onChanged: (on) => states.setRoomOn(space, on),
                             ),
                           ),
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(height: barHeight + media.padding.bottom + gap * 1.5),
-              ],
+                  const SizedBox(height: 16),
+                  SizedBox(
+                    height: cardHeight,
+                    child: ListView.separated(
+                      scrollDirection: Axis.horizontal,
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      // Room for the cards' soft shadows.
+                      clipBehavior: Clip.none,
+                      itemCount: count + 1,
+                      separatorBuilder: (_, _) => const SizedBox(width: 10),
+                      itemBuilder: (context, i) => i == 0
+                          ? _AddDeviceCard(height: cardHeight)
+                          : _DeviceCard(
+                              device: space.devices[i - 1],
+                              height: cardHeight,
+                              width: cardHeight * 1.45,
+                              isOn: states.isOn(
+                                space.deviceKeyOf(space.devices[i - 1]),
+                              ),
+                              onTap: () => setState(
+                                () => _device = space.devices[i - 1],
+                              ),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+              SizedBox(height: barHeight + media.padding.bottom + gap * 1.5),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// [device]'s own page, under a header with its name and room.
+  Widget _page(BuildContext context, SpaceDevice device) {
+    final space = widget.space;
+    final key = space.deviceKeyOf(device);
+    // The device's own photo, or else the room's.
+    final (name, chosenPhoto) = context.select<ProfileStore, (String, String?)>(
+      (store) => (
+        store.deviceName(device.trailDeviceId ?? '') ?? device.pageTitle,
+        store.devicePhoto(key) ?? store.spacePhoto(space.listedId),
+      ),
+    );
+    if (device.kind == DeviceKind.camera) {
+      return CameraLayout(
+        title: name,
+        place: space.label,
+        picture: CameraFeed(image: device.feed!, label: 'Picture from $name'),
+        actions: accessActions(context, device),
+      );
+    }
+
+    final media = MediaQuery.of(context);
+    final w = media.size.width;
+    final barHeight = homeBarHeight(w);
+    final gap = (w * 0.035).clamp(12.0, 18.0);
+    return BrandSheetPage(
+      header: DeviceHeader(
+        title: name,
+        place: space.label,
+        // Its design has no such button; the room's photo still changes it.
+        onChangePhoto: device.kind == DeviceKind.doorbell ? null : _changePhoto,
+      ),
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          _Photo(chosenPhoto ?? device.backdrop ?? space.image),
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              17,
+              0,
+              17,
+              barHeight + media.padding.bottom + gap * 1.5,
             ),
-          ],
-        ),
+            child: Align(
+              alignment: Alignment.bottomCenter,
+              child: DeviceControlPanel(
+                device: device,
+                name: name,
+                deviceKey: key,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The photo filling a page, which cross-fades to another when it's
+/// replaced.
+class _Photo extends StatelessWidget {
+  const _Photo(this.photo);
+
+  final String photo;
+
+  @override
+  Widget build(BuildContext context) {
+    return AnimatedSwitcher(
+      duration: const Duration(milliseconds: 280),
+      child: Image(
+        image: photoImage(photo),
+        key: ValueKey(photo),
+        fit: BoxFit.cover,
+        width: double.infinity,
+        height: double.infinity,
+        gaplessPlayback: true,
       ),
     );
   }

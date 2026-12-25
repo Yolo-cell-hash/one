@@ -64,12 +64,10 @@ class _Home3DScreenState extends State<Home3DScreen> {
     _topic = null;
   });
 
-  /// Shows [device]'s controls, or says why it has none.
+  /// Shows [device]'s controls, or says it's offline.
   void _pickDevice(PlacedDevice device) {
     if (device.isOffline) {
       showElegantToast(context, '${device.name} is offline');
-    } else if (device.device.comingSoon) {
-      showElegantToast(context, '${device.name} coming soon');
     } else {
       setState(() {
         _room = device.room;
