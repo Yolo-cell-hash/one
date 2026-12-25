@@ -6,7 +6,6 @@ on:
   push:
     branches:
       - main
-      - claude/gifted-hamilton-1x8k96 # temporary: first run
     paths: &paths
       - 'godrej_one/**'
       - 'godrej_one_sdk/**'
