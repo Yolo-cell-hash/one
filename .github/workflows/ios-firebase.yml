@@ -110,8 +110,8 @@ jobs:
         working-directory: godrej_one
         run: flutter build ipa --release --export-method ad-hoc --build-number "$GITHUB_RUN_NUMBER"
 
-      # The .ipa isn't kept as a workflow artifact: the repo is public, so
-      # anyone signed in to GitHub could download it.
+      # The .ipa isn't kept as a workflow artifact, and its download link is
+      # taken out of the log: the repo is public, so others could use them.
       - name: Send to testers
         working-directory: godrej_one
         env:
@@ -120,6 +120,7 @@ jobs:
           FIREBASE_TESTER_GROUP: ${{ vars.FIREBASE_TESTER_GROUP }}
           NOTES: ${{ inputs.notes }}
         run: |
+          set -o pipefail
           umask 077
           export GOOGLE_APPLICATION_CREDENTIALS="$RUNNER_TEMP/firebase.json"
           printf '%s' "$FIREBASE_SERVICE_ACCOUNT_JSON" > "$GOOGLE_APPLICATION_CREDENTIALS"
@@ -127,7 +128,8 @@ jobs:
           npx --yes "firebase-tools@$FIREBASE_TOOLS_VERSION" appdistribution:distribute "${ipas[0]}" \
             --app "$FIREBASE_IOS_APP_ID" \
             --groups "$FIREBASE_TESTER_GROUP" \
-            --release-notes "${NOTES:-Build $GITHUB_RUN_NUMBER from ${GITHUB_SHA:0:7}}"
+            --release-notes "${NOTES:-Build $GITHUB_RUN_NUMBER from ${GITHUB_SHA:0:7}}" 2>&1 \
+            | sed -E 's#https://firebaseappdistribution\.googleapis\.com/[^[:space:]]*#(link hidden)#g'
 
       - name: Remove the signing files
         if: always()
